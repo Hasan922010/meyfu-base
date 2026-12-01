@@ -109,6 +109,7 @@ DATABASES = {
 }
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
 DATABASES["default"]["CONN_MAX_AGE"] = 60
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 # --- Redis: cache + channel layer ---
 REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
@@ -117,7 +118,11 @@ CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "SOCKET_CONNECT_TIMEOUT": 3,
+            "SOCKET_TIMEOUT": 3,
+        },
     }
 }
 
@@ -220,6 +225,7 @@ REST_FRAMEWORK = {
         "anon": "30/min",
         "user": "1000/min",
         "login": "10/min",
+        "refresh": "30/min",
         "password_reset": "5/min",
         "ocr": "20/min",
         "test_cleanup": "5/min",

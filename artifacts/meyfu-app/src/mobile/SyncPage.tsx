@@ -2,8 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { RefreshCw, RotateCcw, Trash2, TriangleAlert, Wifi, WifiOff } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { db } from '@/offline/db';
-import { deleteOp, retryFailed } from '@/offline/outbox';
+import { deleteOp, listOutbox, retryFailed } from '@/offline/outbox';
 import { useSync } from '@/offline/useSync';
 import { dateShort } from '@/shared/lib/format';
 
@@ -26,11 +25,17 @@ const STATUS_CLASS: Record<string, string> = {
 
 export function SyncPage(): ReactElement {
   const sync = useSync();
-  const ops = useLiveQuery(() => db.outbox.orderBy('created_at').toArray(), [], []);
+  const ops = useLiveQuery(() => listOutbox(), [], []);
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Sinxronizatsiya</h1>
+
+      {sync.error && (
+        <div role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
+          {sync.error}
+        </div>
+      )}
 
       {sync.dead > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm">

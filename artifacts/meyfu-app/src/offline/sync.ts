@@ -61,6 +61,7 @@ export async function pullReferenceData(): Promise<void> {
         wholesale_price: p.wholesale_price,
         min_price: p.min_price,
         cost_price: p.cost_price,
+        available_stock: p.available_stock,
         pack_quantity: p.pack_quantity ?? '1',
         package_type: p.package_type ?? '',
         has_bonus: p.has_bonus,
@@ -118,39 +119,37 @@ export async function pullReferenceData(): Promise<void> {
   await setMeta('last_pull', new Date().toISOString());
 }
 
-/**
- * Faqat mashina qoldig'ini serverdan tortadi. Yuklama tasdiqlangach chaqiriladi —
- * aks holda sotuv ekrani (lokal van_stock) yangi tovarni ko'rmaydi (UX audit M1).
- */
 /** Yetkazish uchun biriktirilgan buyurtmalar (v4 T1) — best-effort. */
 async function pullOrdersToDeliver(): Promise<void> {
   try {
     const toDeliver = await ordersApi.myToDeliver();
-    await db.orders.clear();
-    await db.orders.bulkPut(
-      toDeliver.map((o) => ({
-        id: o.id,
-        number: o.number,
-        client: o.client,
-        client_name: o.client_name,
-        status: o.status,
-        status_display: o.status_display,
-        payment_intent: o.payment_intent,
-        total_amount: o.total_amount,
-        taken_by_name: o.taken_by_name,
-        items: o.items.map((it) => ({
-          id: it.id,
-          product: it.product,
-          product_name: it.product_name,
-          quantity: it.quantity,
-          delivered_quantity: it.delivered_quantity,
-          price: it.price,
-          pack_quantity: it.pack_quantity,
-          package_type: it.package_type,
-          unit_name: it.unit_name,
+    await db.transaction('rw', db.orders, async () => {
+      await db.orders.clear();
+      await db.orders.bulkPut(
+        toDeliver.map((o) => ({
+          id: o.id,
+          number: o.number,
+          client: o.client,
+          client_name: o.client_name,
+          status: o.status,
+          status_display: o.status_display,
+          payment_intent: o.payment_intent,
+          total_amount: o.total_amount,
+          taken_by_name: o.taken_by_name,
+          items: o.items.map((it) => ({
+            id: it.id,
+            product: it.product,
+            product_name: it.product_name,
+            quantity: it.quantity,
+            delivered_quantity: it.delivered_quantity,
+            price: it.price,
+            pack_quantity: it.pack_quantity,
+            package_type: it.package_type,
+            unit_name: it.unit_name,
+          })),
         })),
-      })),
-    );
+      );
+    });
   } catch {
     // buyurtma oqimi hali yo'q bo'lishi mumkin — jimgina o'tkazamiz
   }
@@ -168,6 +167,10 @@ async function pullDebts(): Promise<void> {
   }
 }
 
+/**
+ * Faqat mashina qoldig'ini serverdan tortadi. Yuklama tasdiqlangach chaqiriladi —
+ * aks holda sotuv ekrani (lokal van_stock) yangi tovarni ko'rmaydi (UX audit M1).
+ */
 export async function pullVanStock(): Promise<void> {
   const van = await warehouseApi.myVanStock();
   assertApiShape(vanStockListShape, van, 'sync/van-stock');
@@ -212,14 +215,13 @@ async function sendChunk(ops: OutboxOp[]): Promise<{ sent: number; failed: numbe
   return { sent, failed };
 }
 
-/** Outbox'ni serverga yuboradi. Onlayn bo'lganda chaqiriladi. */
-export async function pushOutbox(): Promise<{ sent: number; failed: number }> {
+async function _pushOutboxLocked(): Promise<{ sent: number; failed: number }> {
   if (syncing || !navigator.onLine) return { sent: 0, failed: 0 };
   syncing = true;
   let sent = 0;
   let failed = 0;
   try {
-    // Bu tabda yuborish ketmayapti — demak qolgan SENDING'lar oldingi sessiyadan yetim
+    // Hech qaysi tab yuborish qilmayapti — qolgan SENDING'lar oldingi sessiyadan yetim
     await recoverOrphanedSending();
     const ops = await dueOps();
     for (let i = 0; i < ops.length; i += SYNC_CHUNK) {
@@ -242,6 +244,19 @@ export async function pushOutbox(): Promise<{ sent: number; failed: number }> {
   } finally {
     syncing = false;
   }
+}
+
+/** Outbox'ni serverga yuboradi. Onlayn bo'lganda chaqiriladi (tablararo qulf bilan). */
+export async function pushOutbox(): Promise<{ sent: number; failed: number }> {
+  if (syncing || !navigator.onLine) return { sent: 0, failed: 0 };
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request(
+      'meyfu-outbox-sync',
+      { ifAvailable: true },
+      async (lock) => (lock ? _pushOutboxLocked() : { sent: 0, failed: 0 }),
+    );
+  }
+  return _pushOutboxLocked();
 }
 
 export async function fullSync(): Promise<void> {

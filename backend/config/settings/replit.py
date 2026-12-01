@@ -28,6 +28,12 @@ if not DEBUG:
             "Replit deployment uchun TELEGRAM_CREDENTIAL_KEYS secreti kerak."
         )
     validate_telegram_credential_keys()
+    if env("TELEGRAM_BOT_TOKEN", default=""):
+        wh_secret = env("TELEGRAM_WEBHOOK_SECRET", default="")
+        if not wh_secret or wh_secret == "dev-webhook-secret" or len(wh_secret) < 16:
+            raise ImproperlyConfigured(
+                "TELEGRAM_BOT_TOKEN berilgan — kuchli TELEGRAM_WEBHOOK_SECRET kerak (≥16 belgi)."
+            )
 
 _domains = [
     item.strip()

@@ -75,6 +75,7 @@ export function ScanInvoicePage(): ReactElement {
       <DataState isLoading={warehouses.isLoading} isError={warehouses.isError}>
         <select
           className="field"
+          aria-label="Ombor tanlash"
           value={warehouse}
           onChange={(e) => setWarehouse(e.target.value)}
         >

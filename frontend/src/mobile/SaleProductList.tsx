@@ -1,8 +1,8 @@
 import { Minus, Package, Plus } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 
 import type { CachedVanStock } from '@/offline/db';
-import { money, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, productUnitLabel } from '@/shared/lib/format';
 
 import {
   addToCart,
@@ -43,15 +43,21 @@ export function SaleProductList({
   const [search, setSearch] = useState<string>('');
   const [editing, setEditing] = useState<Editing>(null);
 
-  const q = search.trim().toLowerCase();
-  const normQ = q.replace(/[‘'’`]/g, "'");
-  const rows = van.filter((v) => {
-    if (v.quantity <= 0) return false;
-    if (!normQ) return true;
-    const name = (v.product_name || '').toLowerCase().replace(/[‘'’`]/g, "'");
-    const sku = (v.product_sku || '').toLowerCase();
-    return name.includes(normQ) || sku.includes(normQ);
-  });
+  const rows = useMemo(() => {
+    const normQ = search.trim().toLowerCase().replace(/[‘'’`]/g, "'");
+    return van.filter((v) => {
+      if (v.quantity <= 0) return false;
+      if (!normQ) return true;
+      const name = (v.product_name || '').toLowerCase().replace(/[‘'’`]/g, "'");
+      const sku = (v.product_sku || '').toLowerCase();
+      return name.includes(normQ) || sku.includes(normQ);
+    });
+  }, [van, search]);
+
+  const cartByProduct = useMemo(
+    () => new Map(cart.map((l) => [l.product, l])),
+    [cart],
+  );
 
   function emit(res: AddResult, unit: string): void {
     onChange(res.cart, res.clampedTo != null ? `Mashinada faqat ${res.clampedTo} ${unit} bor` : '');
@@ -114,7 +120,7 @@ export function SaleProductList({
         onChange={(e) => setSearch(e.target.value)}
       />
       {rows.length === 0 && (
-        <p className="p-4 text-center text-sm text-gray-400">
+        <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
           {van.length === 0 ? "Mashinada tovar yo'q — avval yuklamani tasdiqlang" : 'Topilmadi'}
         </p>
       )}
@@ -123,7 +129,7 @@ export function SaleProductList({
           <ProductRow
             key={v.product}
             stock={v}
-            line={cart.find((l) => l.product === v.product)}
+            line={cartByProduct.get(v.product)}
             remaining={remainingFor(v.quantity, cart, v.product)}
             defaultPrice={priceOf(v.product)}
             thumb={thumbOf(v.product)}
@@ -196,9 +202,16 @@ function ProductRow({
         )}
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{name}</span>
-          <span className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
-            <span>
-              {remaining} {unitLabel} qoldi
+          <span className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span
+              className={`font-semibold ${
+                remaining > 0
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-red-700 dark:text-red-400'
+              }`}
+            >
+              <span>Mashinada:</span>{' '}
+              <span>{intQty(remaining)} {unitLabel} qoldi</span>
             </span>
             {packQty > 1 && (
               <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand dark:bg-brand/20">

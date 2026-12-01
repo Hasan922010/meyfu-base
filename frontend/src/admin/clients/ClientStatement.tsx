@@ -2,11 +2,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Share2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 
-import { sharePdf } from '@/mobile/lib/sharePdf';
 import { clientsApi } from '@/shared/api/clients';
 import { DataState } from '@/shared/components/DataState';
 import { businessDateISO } from '@/shared/lib/businessDay';
 import { dateShort, money } from '@/shared/lib/format';
+import { downloadBlob } from '@/shared/lib/openBlob';
 
 function yearStart(): string {
   return `${businessDateISO().slice(0, 4)}-01-01`;
@@ -26,19 +26,15 @@ export function ClientStatement({ clientId }: { clientId: string }): ReactElemen
   const pdf = useMutation({
     mutationFn: () => clientsApi.statementPdf(clientId, dateFrom, dateTo),
     onSuccess: (blob) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `akt-sverka-${dateFrom}-${dateTo}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `akt-sverka-${dateFrom}-${dateTo}.pdf`);
     },
   });
 
   const share = useMutation({
     mutationFn: () => clientsApi.statementPdf(clientId, dateFrom, dateTo),
-    onSuccess: (blob) => {
-      void sharePdf(blob, `akt-sverka-${dateFrom}-${dateTo}.pdf`);
+    onSuccess: async (blob) => {
+      const { sharePdf } = await import('@/mobile/lib/sharePdf');
+      await sharePdf(blob, `akt-sverka-${dateFrom}-${dateTo}.pdf`);
     },
   });
 

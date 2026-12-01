@@ -79,17 +79,17 @@ export function ConnectionBadge(): ReactElement {
 
   const cfg: Record<Status, { cls: string; icon: ReactElement; label: string }> = {
     online: {
-      cls: 'bg-success/10 text-success',
+      cls: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
       icon: <Wifi size={14} aria-hidden />,
       label: t('common.online'),
     },
     offline: {
-      cls: 'bg-danger/10 text-danger',
+      cls: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
       icon: <WifiOff size={14} aria-hidden />,
       label: t('common.offline'),
     },
     'server-down': {
-      cls: 'bg-danger/10 text-danger',
+      cls: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
       icon: <ServerOff size={14} aria-hidden />,
       label: t('common.serverDown'),
     },

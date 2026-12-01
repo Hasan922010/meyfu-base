@@ -236,14 +236,12 @@ export async function saveSaleReturnLocal(input: {
     );
 
     if (input.restock) {
-      await db.transaction('rw', db.van_stock, async () => {
-        for (const line of input.lines) {
-          const vs = await db.van_stock.get(line.product);
-          if (vs) {
-            await db.van_stock.update(line.product, { quantity: vs.quantity + line.quantity });
-          }
+      for (const line of input.lines) {
+        const vs = await db.van_stock.get(line.product);
+        if (vs) {
+          await db.van_stock.update(line.product, { quantity: vs.quantity + line.quantity });
         }
-      });
+      }
     }
     return id;
   });
@@ -355,16 +353,14 @@ export async function fulfillOrderLocal(input: {
       `Yetkazish · ${input.client_name} · ${total.toLocaleString('ru-RU')} so'm`,
     );
 
-    await db.transaction('rw', db.van_stock, async () => {
-      for (const line of input.lines) {
-        const vs = await db.van_stock.get(line.product);
-        if (vs) {
-          await db.van_stock.update(line.product, {
-            quantity: Math.max(0, vs.quantity - line.delivered_quantity),
-          });
-        }
+    for (const line of input.lines) {
+      const vs = await db.van_stock.get(line.product);
+      if (vs) {
+        await db.van_stock.update(line.product, {
+          quantity: Math.max(0, vs.quantity - line.delivered_quantity),
+        });
       }
-    });
+    }
     return id;
   });
 

@@ -34,10 +34,6 @@ const STATUS_CLASS: Record<string, string> = {
   CANCELLED: 'text-danger',
 };
 
-function plusDays(days: number): string {
-  return businessDateISO(days);
-}
-
 export function MyOrdersPage(): ReactElement {
   // Zakaz oluvchi yetkazmaydi — faqat o'zi olgan buyurtmalar
   const isOrderTaker = useAuthStore((s) => s.user?.role) === 'ORDER_TAKER';
@@ -69,7 +65,7 @@ export function MyOrdersPage(): ReactElement {
         ).map((t) => (
           <button
             key={t.id}
-            className={`px-4 py-2 text-sm font-medium ${
+            className={`min-h-[44px] px-4 py-2 text-sm font-medium ${
               tab === t.id ? 'border-b-2 border-brand text-brand' : 'text-gray-500'
             }`}
             onClick={() => setTab(t.id)}
@@ -110,10 +106,20 @@ function useCancelOrder() {
       confirmLabel="Ha, o'chirish"
       danger
       isPending={mut.isPending}
-      onCancel={() => setCancelling(null)}
+      onCancel={() => {
+        mut.reset();
+        setCancelling(null);
+      }}
       onConfirm={() => cancelling && mut.mutate(cancelling.id)}
     >
-      {cancelling?.number} ({cancelling?.client_name}) buyurtmasi bekor qilinadi.
+      <div className="space-y-2">
+        <p>{cancelling?.number} ({cancelling?.client_name}) buyurtmasi bekor qilinadi.</p>
+        {mut.isError && (
+          <p role="alert" className="text-xs text-danger">
+            {extractApiError(mut.error)}
+          </p>
+        )}
+      </div>
     </ConfirmDialog>
   );
 
@@ -331,9 +337,10 @@ function FulfillScreen({
   onDone: () => void;
 }): ReactElement {
   const { online, pending } = useSync();
+  const toast = useToast();
   const distributorName = useAuthStore((s) => s.user?.full_name ?? '');
   const [receipt, setReceipt] = useState<ReceiptDoc | null>(null);
-  const [qtys, setQtys] = useState<Record<string, string>>(
+  const [qtys, setQtys] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       order.items.map((it) => [
         it.id,
@@ -343,7 +350,7 @@ function FulfillScreen({
       ]),
     ),
   );
-  const [due, setDue] = useState<string>(plusDays(14));
+  const [due, setDue] = useState<string>(() => businessDateISO(14));
   const [saving, setSaving] = useState<boolean>(false);
   // Yetkazish oynasi ochilganda GPS boshlanadi — saqlash uni 8 s kutmaydi (UX N4)
   const coordsForSave = usePrefetchedCoords(true);
@@ -400,6 +407,11 @@ function FulfillScreen({
         dueDate: paymentType === 'QARZ' ? due : null,
       });
       setDone(true);
+    } catch (err) {
+      toast.push({
+        kind: 'danger',
+        title: extractApiError(err) || "Yetkazishni telefonda saqlab bo'lmadi.",
+      });
     } finally {
       setSaving(false);
     }
@@ -547,11 +559,11 @@ function FulfillScreen({
                   key={chip.days}
                   type="button"
                   className={`px-2 py-0.5 text-[11px] font-semibold rounded-lg border transition ${
-                    due === plusDays(chip.days)
+                    due === businessDateISO(chip.days)
                       ? 'bg-amber-500 text-white border-amber-600'
                       : 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
                   }`}
-                  onClick={() => setDue(plusDays(chip.days))}
+                  onClick={() => setDue(businessDateISO(chip.days))}
                 >
                   {chip.label}
                 </button>

@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from apps.catalog.models import Product
 from apps.clients.models import Client
 from apps.core.business_day import business_date
+from apps.core.exceptions import BusinessError
 from apps.core.formatting import fmt_money
 from apps.core.models import SyncLog
 from apps.core.response import ok
@@ -89,7 +90,7 @@ class SaleViewSet(BaseModelViewSet):
     )
 
     def get_queryset(self) -> QuerySet[Sale]:
-        qs = Sale.objects.select_related("distributor", "client").prefetch_related(
+        qs = Sale.objects.select_related("distributor", "client", "order").prefetch_related(
             Prefetch("items", queryset=SaleItem.objects.select_related("product"))
         )
         if _is_self_only(self.request.user):
@@ -107,16 +108,28 @@ class SaleViewSet(BaseModelViewSet):
         s.is_valid(raise_exception=True)
         data = s.validated_data
         products = _resolve_products(data["items"])
-        client = Client.objects.get(pk=data["client"])
-        lines = [
-            SaleLine(
-                product=products[str(row["product"])],
-                quantity=row["quantity"], price=row["price"],
-                discount_percent=row.get("discount_percent", 0),
-                is_bonus=bool(row.get("is_bonus", False)),
+        client = Client.objects.filter(pk=data["client"]).first()
+        if client is None:
+            raise BusinessError(
+                message="Mijoz topilmadi.", code="NOT_FOUND", status_code=404
             )
-            for row in data["items"]
-        ]
+        lines: list[SaleLine] = []
+        for row in data["items"]:
+            product = products.get(str(row["product"]))
+            if product is None:
+                raise BusinessError(
+                    message=f"Mahsulot topilmadi: {row['product']}",
+                    code="NOT_FOUND",
+                    status_code=404,
+                )
+            lines.append(
+                SaleLine(
+                    product=product,
+                    quantity=row["quantity"], price=row["price"],
+                    discount_percent=row.get("discount_percent", 0),
+                    is_bonus=bool(row.get("is_bonus", False)),
+                )
+            )
         result = create_sale(
             distributor=request.user,
             client=client,

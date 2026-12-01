@@ -156,14 +156,76 @@ def _in_transit_card(warehouse: Warehouse) -> dict:
     }
 
 
+def _period_kind_totals(
+    warehouse: Warehouse,
+    start: date_cls,
+    end: date_cls,
+    transfers_in: set[str],
+    transfers_out: set[str],
+) -> dict[str, dict]:
+    """Bitta davrdagi barcha MOVEMENT_KINDS jamlarini 1 ta SQL so'rovda hisoblaydi."""
+    type_to_kind = {
+        mtype: kind
+        for kind, (_label, types) in MOVEMENT_KINDS.items()
+        if kind not in ("transfers_in", "transfers_out")
+        for mtype in types
+    }
+    acc: dict[str, dict] = {
+        kind: {"refs": set(), "blank": 0, "quantity": _ZERO, "amount": _ZERO}
+        for kind in MOVEMENT_KINDS
+    }
+    start_dt, end_dt = business_day_range(start, end)
+    rows = (
+        StockMovement.objects.filter(
+            warehouse=warehouse,
+            created_at__gte=start_dt,
+            created_at__lt=end_dt,
+        )
+        .annotate(val=_value("quantity", "product__cost_price"))
+        .values_list("movement_type", "reference_id", "quantity", "val")
+    )
+    for mtype, ref_id, qty, val in rows:
+        if mtype == MovementType.TRANSFER:
+            if ref_id in transfers_in:
+                kind = "transfers_in"
+            elif ref_id in transfers_out:
+                kind = "transfers_out"
+            else:
+                continue
+        else:
+            kind = type_to_kind.get(mtype)
+            if kind is None:
+                continue
+        slot = acc[kind]
+        slot["quantity"] += qty or _ZERO
+        slot["amount"] += val or _ZERO
+        if ref_id:
+            slot["refs"].add(ref_id)
+        else:
+            slot["blank"] += 1
+    return {
+        kind: {
+            "count": len(slot["refs"]) + slot["blank"],
+            "quantity": slot["quantity"],
+            "amount": slot["amount"],
+        }
+        for kind, slot in acc.items()
+    }
+
+
 def branch_cards(
     warehouse: Warehouse, start: date_cls, end: date_cls,
     prev_start: date_cls, prev_end: date_cls,
 ) -> dict:
+    transfers_in = set(_transfer_ids(warehouse, "in"))
+    transfers_out = set(_transfer_ids(warehouse, "out"))
+    cur_map = _period_kind_totals(warehouse, start, end, transfers_in, transfers_out)
+    prev_map = _period_kind_totals(warehouse, prev_start, prev_end, transfers_in, transfers_out)
+
     cards = [_stock_card(warehouse), _in_transit_card(warehouse)]
     for kind, (label, _types) in MOVEMENT_KINDS.items():
-        current = _movement_totals(_movements(warehouse, kind, start, end))
-        previous = _movement_totals(_movements(warehouse, kind, prev_start, prev_end))
+        current = cur_map[kind]
+        previous = prev_map[kind]
         cards.append({
             "kind": kind, "label": label, "count": current["count"],
             "quantity": _qty(current["quantity"]), "amount": _money(current["amount"]),

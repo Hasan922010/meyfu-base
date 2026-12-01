@@ -180,17 +180,21 @@ export function AdminLayout(): ReactElement {
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden />
           <input
+            id="admin-menu-search"
+            name="menu_search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Bo‘limni qidirish…"
-            className="w-full rounded-xl bg-gray-100/90 py-2.5 pl-9 pr-3 text-sm text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:ring-2 focus:ring-brand/30 dark:bg-gray-800/90 dark:text-gray-100 dark:focus:bg-gray-800"
+            className="w-full rounded-xl bg-gray-100/90 py-2.5 pl-9 pr-3 text-sm text-gray-800 placeholder-gray-500 outline-none transition focus:bg-white focus:ring-2 focus:ring-brand/30 dark:bg-gray-800/90 dark:text-gray-100 dark:placeholder-gray-400 dark:focus:bg-gray-800"
             aria-label="Menyuni qidirish"
           />
           {search && (
             <button
+              type="button"
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400 hover:text-gray-600"
+              aria-label="Qidiruvni tozalash"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-500 hover:text-gray-700"
             >
               ×
             </button>
@@ -202,7 +206,7 @@ export function AdminLayout(): ReactElement {
       <nav className="flex-1 space-y-5 p-4">
         {filteredGroups.map((group) => (
           <div key={group.id} className="space-y-1.5">
-            <div className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+            <div className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <group.Icon size={16} className={group.colorClass} aria-hidden />
               <span>{group.title}</span>
             </div>
@@ -263,7 +267,7 @@ export function AdminLayout(): ReactElement {
             <span className="text-lg font-black tracking-tight text-brand">
               {t('app.name')}
             </span>
-            <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">
+            <span className="block text-xs font-bold text-gray-500 uppercase tracking-wider dark:text-gray-400">
               Boshqaruv Tizimi
             </span>
           </div>
@@ -318,7 +322,7 @@ export function AdminLayout(): ReactElement {
             <button
               onClick={() => {
                 setDesktopForced(false);
-                window.location.href = '/m';
+                void navigate('/m');
               }}
               className="flex items-center gap-1 text-xs text-brand font-medium hover:underline md:hidden"
               aria-label="Mobil versiya"

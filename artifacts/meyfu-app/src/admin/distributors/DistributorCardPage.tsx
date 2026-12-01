@@ -28,6 +28,7 @@ import {
   YAxis,
 } from 'recharts';
 
+import { extractApiError } from '@/shared/api/client';
 import {
   reports360Api,
   type DistributorFull,
@@ -36,6 +37,8 @@ import {
 import { DataState } from '@/shared/components/DataState';
 import { PeriodSwitcher } from '@/shared/components/PeriodSwitcher';
 import { dateShort, intQty, money } from '@/shared/lib/format';
+import { downloadBlob } from '@/shared/lib/openBlob';
+import { useToast } from '@/shared/lib/toast';
 
 type Tab =
   | 'overview'
@@ -63,6 +66,7 @@ export function DistributorCardPage(): ReactElement {
   const { id = '' } = useParams();
   const [preset, setPreset] = useState<PeriodPreset>('month');
   const [tab, setTab] = useState<Tab>('overview');
+  const toast = useToast();
 
   const query = useQuery({
     queryKey: ['distributor-360', id, preset],
@@ -71,13 +75,12 @@ export function DistributorCardPage(): ReactElement {
   });
 
   async function exportXlsx(): Promise<void> {
-    const blob = await reports360Api.exportBlob(id, { preset });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `xodim_${preset}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const blob = await reports360Api.exportBlob(id, { preset });
+      downloadBlob(blob, `xodim_${preset}.xlsx`);
+    } catch (err) {
+      toast.push({ kind: 'danger', title: extractApiError(err) });
+    }
   }
 
   const d = query.data;
@@ -337,8 +340,8 @@ function OverviewTab({ d }: { d: DistributorFull }): ReactElement {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={mix} dataKey="value" nameKey="name" outerRadius={80} label>
-                  {mix.map((_, i) => (
-                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                  {mix.map((entry, i) => (
+                    <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip formatter={(v: number) => money(v)} />

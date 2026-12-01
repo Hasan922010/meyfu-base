@@ -38,10 +38,6 @@ type Step = 'client' | 'items' | 'pay' | 'done';
 type PayType = 'NAQD' | 'PLASTIK' | 'QARZ' | 'ARALASH';
 type PayMode = 'choose' | 'QARZ' | 'ARALASH';
 
-function plusDays(days: number): string {
-  return businessDateISO(days);
-}
-
 export function NewSalePage(): ReactElement {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -62,11 +58,18 @@ export function NewSalePage(): ReactElement {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [saving, setSaving] = useState<boolean>(false);
   const [payMode, setPayMode] = useState<PayMode>('choose');
-  const [dueDate, setDueDate] = useState<string>(plusDays(14));
+  const [dueDate, setDueDate] = useState<string>(() => businessDateISO(14));
   const [cashPart, setCashPart] = useState<string>('');
   const [notice, setNotice] = useState<string>('');
   // Mijoz tanlanganda GPS boshlanadi — saqlash uni uzoq kutmaydi (UX m3)
   const coordsForSave = usePrefetchedCoords(clientId !== '');
+
+  // Sahifa ochilganda va tovarlar qadamida mashina qoldig'ini bitta effektda yangilash
+  useEffect(() => {
+    if (online && (step === 'client' || step === 'items')) {
+      void pullVanStock().catch(() => undefined);
+    }
+  }, [online, step]);
 
   const clientQuery = useQuery({
     queryKey: ['client', clientId],
@@ -94,13 +97,6 @@ export function NewSalePage(): ReactElement {
 
   const client = clients.find((c) => c.id === clientId) ?? clientQuery.data;
 
-  // Sahifa ochilganda mashina qoldig'ini avtomatik yangilash
-  useEffect(() => {
-    if (online) {
-      void pullVanStock().catch(() => undefined);
-    }
-  }, [online]);
-
   const [refreshingVan, setRefreshingVan] = useState(false);
   async function handleRefreshVan(): Promise<void> {
     setRefreshingVan(true);
@@ -127,16 +123,18 @@ export function NewSalePage(): ReactElement {
     [cart],
   );
 
-  const searchNeedle = clientSearch.trim().toLowerCase();
-  const clientDigits = searchNeedle.replace(/\D/g, '');
-  const filteredClients = clients.filter((c) => {
-    if (!searchNeedle) return true;
-    if (c.name.toLowerCase().includes(searchNeedle)) return true;
-    if ((c.address || '').toLowerCase().includes(searchNeedle)) return true;
-    const phone = (c.phone || '').toLowerCase();
-    if (phone.includes(searchNeedle)) return true;
-    return clientDigits.length >= 3 && phone.replace(/\D/g, '').includes(clientDigits);
-  });
+  const filteredClients = useMemo(() => {
+    const searchNeedle = clientSearch.trim().toLowerCase();
+    if (!searchNeedle) return clients;
+    const clientDigits = searchNeedle.replace(/\D/g, '');
+    return clients.filter((c) => {
+      if (c.name.toLowerCase().includes(searchNeedle)) return true;
+      if ((c.address || '').toLowerCase().includes(searchNeedle)) return true;
+      const phone = (c.phone || '').toLowerCase();
+      if (phone.includes(searchNeedle)) return true;
+      return clientDigits.length >= 3 && phone.replace(/\D/g, '').includes(clientDigits);
+    });
+  }, [clients, clientSearch]);
   const itemCount = cart.reduce((s, l) => s + l.quantity, 0);
 
   const products = useLiveQuery(() => db.products.toArray(), [], []);
@@ -369,13 +367,13 @@ export function NewSalePage(): ReactElement {
         <div className="space-y-3">
           <div className="flex items-center justify-between rounded-xl bg-brand/5 p-3 text-sm border border-brand/10 dark:bg-brand/10 dark:border-brand/20">
             <div className="min-w-0">
-              <span className="text-xs text-gray-500 block">Tanlangan mijoz</span>
+              <span className="text-xs text-gray-600 dark:text-gray-300 block">Tanlangan mijoz</span>
               <span className="font-semibold text-gray-900 dark:text-gray-100 truncate block">
                 {client?.name || (clientQuery.isLoading ? 'Mijoz yuklanmoqda…' : '—')}
               </span>
             </div>
             <button
-              className="btn min-h-[36px] py-1 px-3 text-xs bg-white text-brand border border-brand/20 shadow-xs hover:bg-brand/5 dark:bg-gray-800"
+              className="btn min-h-[44px] py-1 px-3 text-xs bg-white text-brand border border-brand/20 shadow-xs hover:bg-brand/5 dark:bg-gray-800"
               onClick={() => setStep('client')}
             >
               O'zgartirish
@@ -399,14 +397,14 @@ export function NewSalePage(): ReactElement {
           )}
 
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs text-gray-500 font-medium">Mashinadagi tovarlar ({van.length})</span>
+            <span className="text-xs text-gray-600 dark:text-gray-300 font-medium">Mashinadagi tovarlar ({van.length})</span>
             <button
               type="button"
               onClick={() => void handleRefreshVan()}
               disabled={refreshingVan}
-              className="flex items-center gap-1 text-xs text-brand hover:underline font-medium"
+              className="inline-flex min-h-[44px] items-center gap-1 px-2 text-xs text-brand hover:underline font-medium"
             >
-              <RefreshCw size={13} className={refreshingVan ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={refreshingVan ? 'animate-spin' : ''} aria-hidden />
               {refreshingVan ? 'Yangilanmoqda…' : 'Qoldiqni yangilash'}
             </button>
           </div>
@@ -442,9 +440,9 @@ export function NewSalePage(): ReactElement {
                 <span>Aksiya bonusi (Mijozga bepul beriladi):</span>
               </div>
               <ul className="mt-2 space-y-1.5">
-                {bonuses.map((b, idx) => (
+                {bonuses.map((b) => (
                   <li
-                    key={idx}
+                    key={`${b.bonusProductId}-${b.triggeredByProductName}`}
                     className="flex items-center justify-between rounded-xl bg-white/90 p-2 text-xs font-semibold shadow-xs dark:bg-gray-800/90"
                   >
                     <div>
@@ -491,7 +489,7 @@ export function NewSalePage(): ReactElement {
             </div>
             <div className="flex gap-2.5">
               <button
-                className="btn min-h-[48px] flex flex-1 items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold active:scale-[0.98] shadow-sm transition"
+                className="btn min-h-[48px] flex flex-1 items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold active:scale-[0.98] shadow-sm transition"
                 disabled={saving || cart.length === 0}
                 onClick={() => void save('NAQD')}
               >
@@ -535,8 +533,8 @@ export function NewSalePage(): ReactElement {
                 <Gift size={16} /> Aksiya bo'yicha bepul beriladigan tovarlar:
               </div>
               <ul className="mt-1.5 space-y-1 text-emerald-900 dark:text-emerald-100 font-medium">
-                {bonuses.map((b, i) => (
-                  <li key={i} className="flex justify-between">
+                {bonuses.map((b) => (
+                  <li key={`${b.bonusProductId}-${b.triggeredByProductName}`} className="flex justify-between">
                     <span>• {b.bonusQty} dona {b.bonusProductName}</span>
                     <span className="font-bold text-emerald-700 dark:text-emerald-300">0 so'm (BEPUL)</span>
                   </li>
@@ -549,7 +547,7 @@ export function NewSalePage(): ReactElement {
             <>
               <div className="grid gap-3">
                 <button
-                  className="btn min-h-[52px] flex items-center justify-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base rounded-2xl shadow-sm active:scale-[0.98] transition"
+                  className="btn min-h-[52px] flex items-center justify-center gap-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base rounded-2xl shadow-sm active:scale-[0.98] transition"
                   disabled={saving}
                   onClick={() => void save('NAQD')}
                 >
@@ -563,7 +561,7 @@ export function NewSalePage(): ReactElement {
                   <CreditCard size={22} aria-hidden /> Plastik karta / O'tkazma
                 </button>
                 <button
-                  className="btn min-h-[52px] flex items-center justify-center gap-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-base rounded-2xl shadow-sm active:scale-[0.98] transition disabled:opacity-50"
+                  className="btn min-h-[52px] flex items-center justify-center gap-3 bg-amber-700 hover:bg-amber-800 text-white font-bold text-base rounded-2xl shadow-sm active:scale-[0.98] transition disabled:opacity-50"
                   disabled={saving || client?.is_blocked || !canSellOnDebt}
                   onClick={() => setPayMode('QARZ')}
                 >
@@ -631,11 +629,11 @@ export function NewSalePage(): ReactElement {
                         key={chip.days}
                         type="button"
                         className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${
-                          dueDate === plusDays(chip.days)
+                          dueDate === businessDateISO(chip.days)
                             ? 'bg-amber-500 text-white border-amber-600'
                             : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700'
                         }`}
-                        onClick={() => setDueDate(plusDays(chip.days))}
+                        onClick={() => setDueDate(businessDateISO(chip.days))}
                       >
                         {chip.label}
                       </button>

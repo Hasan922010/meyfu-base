@@ -71,6 +71,7 @@ export function MobileStockPage(): ReactElement {
       )}
       <input
         className="field"
+        aria-label="Mahsulot qidirish"
         placeholder="Mahsulot qidirish…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}

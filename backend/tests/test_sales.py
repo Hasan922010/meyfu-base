@@ -1099,3 +1099,100 @@ def test_debts_by_client_aggregates_and_fifo_payment(auth_api, manager_api, van_
     assert Debt.objects.filter(client=client, remaining__gt=0).count() == 1
 
 
+@pytest.mark.django_db
+def test_cancel_client_debt_payment_reverses_all_split_rows(auth_api, van_stocked):
+    """Mijoz qarzi bir nechta qatorga bo'lib to'langanda bekor qilish barcha qatorlarni qaytaradi."""
+    import uuid
+    from decimal import Decimal
+
+    from rest_framework.test import APIClient
+
+    from apps.sales.models import DebtPayment
+    from apps.sales.services.debt import collect_client_debt_payment, create_opening_debt
+    from apps.users.constants import Role
+    from apps.users.models import User
+    from apps.wallet.models import DistributorWallet
+
+    client = van_stocked["client"]
+    dist = van_stocked["distributor"]
+
+    d1 = create_opening_debt(client=client, amount=Decimal("100000"), note="Qarz 1", user=dist)
+    d2 = create_opening_debt(client=client, amount=Decimal("50000"), note="Qarz 2", user=dist)
+
+    res = collect_client_debt_payment(
+        client=client,
+        amount=Decimal("120000"),
+        collected_by=dist,
+        payment_type="NAQD",
+        client_uuid=str(uuid.uuid4()),
+    )
+    assert res.total_amount == Decimal("120000")
+    assert DebtPayment.objects.filter(collection_id=res.payment.collection_id).count() == 2
+
+    wallet = DistributorWallet.objects.get(distributor=dist)
+    assert wallet.balance == Decimal("120000.00")
+
+    sa = User.objects.create_user(
+        phone="+998900000098", password="pass12345", full_name="SA 98", role=Role.SUPER_ADMIN
+    )
+    sa_api = APIClient()
+    sa_api.force_authenticate(user=sa)
+    cancel_resp = sa_api.post(
+        f"/api/v1/debt-payments/{res.payment.id}/cancel/",
+        {"reason": "Ikki qator bekor"},
+        format="json",
+    )
+    assert cancel_resp.status_code == 200
+
+    client.refresh_from_db()
+    d1.refresh_from_db()
+    d2.refresh_from_db()
+    wallet.refresh_from_db()
+    assert client.current_debt == Decimal("150000.00")
+    assert d1.remaining == Decimal("100000.00")
+    assert d2.remaining == Decimal("50000.00")
+    assert wallet.balance == Decimal("0.00")
+    assert DebtPayment.objects.filter(collection_id=res.payment.collection_id).count() == 0
+
+
+@pytest.mark.django_db
+def test_bulk_sync_order_create_missing_product_returns_not_found(van_stocked):
+    """bulk-sync order_create o'chirilgan/noma'lum mahsulotda INTERNAL emas, NOT_FOUND qaytaradi."""
+    import uuid
+
+    from rest_framework.test import APIClient
+
+    from apps.users.models import User
+
+    agent = User.objects.create_user(
+        phone="+998907770093", password="pass12345", full_name="Agent 93",
+        role="ORDER_TAKER", can_take_orders=True,
+    )
+    agent_api = APIClient()
+    agent_api.force_authenticate(user=agent)
+    client = van_stocked["client"]
+    client.assigned_to = agent
+    client.save(update_fields=["assigned_to"])
+
+    resp = agent_api.post(
+        "/api/v1/sales/bulk-sync/",
+        {
+            "operations": [
+                {
+                    "type": "order_create",
+                    "client_uuid": str(uuid.uuid4()),
+                    "payload": {
+                        "client": str(client.id),
+                        "items": [{"product": str(uuid.uuid4()), "quantity": "1", "price": "1000"}],
+                    },
+                }
+            ]
+        },
+        format="json",
+    )
+    assert resp.status_code == 200
+    result = resp.data["data"]["results"][0]
+    assert result["status"] == "FAILED"
+    assert result["error"]["code"] == "NOT_FOUND"
+
+

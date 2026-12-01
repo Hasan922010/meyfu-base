@@ -1,11 +1,13 @@
 """Tovar qabuli — service layer."""
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.db import transaction
 from django.utils import timezone
 
 from apps.core.exceptions import BusinessError
-from apps.core.models import DocumentSequence
+from apps.core.models import AuditLog, DocumentSequence
 
 from ..constants import MovementType, PurchaseStatus
 from ..models import Purchase
@@ -90,3 +92,35 @@ def assign_number(purchase: Purchase) -> str:
             PURCHASE_PREFIX, year=purchase.date.year
         )
     return purchase.number
+
+
+@transaction.atomic
+def pay_purchase(purchase: Purchase, *, paid_amount: Decimal, user=None) -> Purchase:
+    """Qabul bo'yicha to'langan summani atomik yangilaydi va ortiqcha to'lovni bloklaydi."""
+    locked = Purchase.objects.select_for_update().get(pk=purchase.pk)
+    locked.recalc_totals()
+    if paid_amount > locked.total_amount:
+        raise BusinessError(
+            message="To'lov summasi xarid jami summasidan oshmasin.",
+            code="OVERPAYMENT",
+            details={
+                "paid_amount": str(paid_amount),
+                "total_amount": str(locked.total_amount),
+            },
+        )
+    old_paid = locked.paid_amount
+    locked.paid_amount = paid_amount
+    locked.recalc_totals()
+    locked.save(update_fields=["paid_amount", "debt_amount", "updated_at"])
+    AuditLog.objects.create(
+        user=user,
+        action="purchase.paid",
+        model_name="warehouse.Purchase",
+        object_id=str(locked.pk),
+        changes={
+            "old_paid": str(old_paid),
+            "paid_amount": str(locked.paid_amount),
+            "debt_amount": str(locked.debt_amount),
+        },
+    )
+    return locked

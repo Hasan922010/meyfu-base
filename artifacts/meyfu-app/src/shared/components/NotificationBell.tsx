@@ -50,14 +50,16 @@ export function NotificationBell(): ReactElement {
       <button
         ref={buttonRef}
         onClick={() => setOpen((v) => !v)}
-        className="relative rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-brand"
-        aria-label={t('notifications.title', 'Bildirishnomalar')}
+        className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-brand"
         aria-expanded={open}
         aria-controls="notification-dropdown"
       >
         <Bell size={20} aria-hidden />
+        <span className="sr-only">{t('notifications.title', 'Bildirishnomalar')}</span>
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+          <span
+            className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white"
+          >
             {unread > 9 ? '9+' : unread}
           </span>
         )}

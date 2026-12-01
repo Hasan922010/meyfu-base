@@ -14,6 +14,7 @@ export interface CachedProduct {
   wholesale_price: string;
   min_price: string;
   cost_price?: string | undefined;
+  available_stock?: string | number | undefined;
   pack_quantity?: string | number | undefined;
   package_type?: string | undefined;
   has_bonus?: boolean | undefined;

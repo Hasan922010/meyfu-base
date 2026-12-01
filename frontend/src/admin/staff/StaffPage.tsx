@@ -85,6 +85,7 @@ export function StaffPage(): ReactElement {
       <div className="flex flex-wrap gap-2">
         <input
           className="field max-w-xs"
+          aria-label="Xodim F.I.SH. yoki telefoni bo‘yicha qidirish"
           placeholder="F.I.SH. / telefon"
           value={search}
           onChange={(e) => {
@@ -94,6 +95,7 @@ export function StaffPage(): ReactElement {
         />
         <select
           className="field max-w-[170px]"
+          aria-label="Rol bo‘yicha filtr"
           value={role}
           onChange={(e) => {
             setRole(e.target.value);
@@ -109,6 +111,7 @@ export function StaffPage(): ReactElement {
         </select>
         <select
           className="field max-w-[150px]"
+          aria-label="Faollik holati bo‘yicha filtr"
           value={active}
           onChange={(e) => {
             setActive(e.target.value);

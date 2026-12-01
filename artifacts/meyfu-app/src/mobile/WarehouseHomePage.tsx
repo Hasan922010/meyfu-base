@@ -54,7 +54,7 @@ export function WarehouseHomePage(): ReactElement {
         {/* Asosiy 1: Tarqatish / Sotuv */}
         <Link
           to="/m/sale"
-          className="btn min-h-[56px] flex w-full items-center justify-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-lg rounded-2xl shadow-md shadow-emerald-600/20 active:scale-[0.98] transition"
+          className="btn min-h-[56px] flex w-full items-center justify-center gap-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-lg rounded-2xl shadow-md shadow-emerald-700/20 active:scale-[0.98] transition"
         >
           <ShoppingCart size={24} aria-hidden />
           <span>+ Yangi Tarqatish / Sotuv</span>
@@ -72,7 +72,7 @@ export function WarehouseHomePage(): ReactElement {
 
           <Link
             to="/m/receive"
-            className="btn min-h-[50px] flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm rounded-2xl shadow-sm active:scale-[0.98] transition"
+            className="btn min-h-[50px] flex items-center justify-center gap-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm rounded-2xl shadow-sm active:scale-[0.98] transition"
           >
             <PackagePlus size={20} aria-hidden />
             <span>+ Tovar Qabuli</span>
@@ -89,18 +89,18 @@ export function WarehouseHomePage(): ReactElement {
         >
           <div className="flex items-center gap-3.5">
             <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-              <Boxes size={26} />
+              <Boxes size={26} aria-hidden />
             </span>
             <div>
               <span className="block font-black text-lg text-blue-950 dark:text-blue-100">
                 Ombor Qoldig‘i
               </span>
-              <span className="block text-sm font-medium text-blue-700/80 dark:text-blue-300/80">
+              <span className="block text-sm font-medium text-blue-800 dark:text-blue-200">
                 Barcha mavjud mahsulotlar zaxirasi
               </span>
             </div>
           </div>
-          <span className="text-xl font-bold text-blue-600 dark:text-blue-400">→</span>
+          <span className="text-xl font-bold text-blue-700 dark:text-blue-400" aria-hidden>→</span>
         </Link>
 
         {/* Buyurtmalarim */}
@@ -109,14 +109,14 @@ export function WarehouseHomePage(): ReactElement {
           className="flex flex-col justify-between rounded-2xl bg-purple-50/70 p-4 border border-purple-100 hover:border-purple-200 dark:bg-purple-950/20 dark:border-purple-900/30 active:scale-[0.98] transition"
         >
           <div className="flex items-center justify-between">
-            <ClipboardList size={24} className="text-purple-600 dark:text-purple-400" />
-            <span className="text-sm text-purple-500 font-bold">→</span>
+            <ClipboardList size={24} className="text-purple-700 dark:text-purple-400" aria-hidden />
+            <span className="text-sm text-purple-700 font-bold" aria-hidden>→</span>
           </div>
           <div className="mt-3">
             <span className="block font-black text-base text-purple-950 dark:text-purple-100">
               Buyurtmalarim
             </span>
-            <span className="block text-xs font-medium text-purple-700/80 dark:text-purple-300/80">
+            <span className="block text-xs font-medium text-purple-800 dark:text-purple-200">
               Olingan & yetkaziladigan
             </span>
           </div>
@@ -128,14 +128,14 @@ export function WarehouseHomePage(): ReactElement {
           className="flex flex-col justify-between rounded-2xl bg-amber-50/70 p-4 border border-amber-100 hover:border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/30 active:scale-[0.98] transition"
         >
           <div className="flex items-center justify-between">
-            <Truck size={24} className="text-amber-600 dark:text-amber-400" />
-            <span className="text-sm text-amber-500 font-bold">→</span>
+            <Truck size={24} className="text-amber-700 dark:text-amber-400" aria-hidden />
+            <span className="text-sm text-amber-700 font-bold" aria-hidden>→</span>
           </div>
           <div className="mt-3">
             <span className="block font-black text-base text-amber-950 dark:text-amber-100">
               Yuklamalar
             </span>
-            <span className="block text-xs font-medium text-amber-700/80 dark:text-amber-300/80">
+            <span className="block text-xs font-medium text-amber-800 dark:text-amber-200">
               Mashina & tarqatish
             </span>
           </div>
@@ -147,14 +147,14 @@ export function WarehouseHomePage(): ReactElement {
           className="flex flex-col justify-between rounded-2xl bg-rose-50/70 p-4 border border-rose-100 hover:border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/30 active:scale-[0.98] transition"
         >
           <div className="flex items-center justify-between">
-            <ScanLine size={24} className="text-rose-600 dark:text-rose-400" />
-            <span className="text-sm text-rose-500 font-bold">→</span>
+            <ScanLine size={24} className="text-rose-700 dark:text-rose-400" aria-hidden />
+            <span className="text-sm text-rose-700 font-bold" aria-hidden>→</span>
           </div>
           <div className="mt-3">
             <span className="block font-black text-base text-rose-950 dark:text-rose-100">
               Naklit Skani
             </span>
-            <span className="block text-xs font-medium text-rose-700/80 dark:text-rose-300/80">
+            <span className="block text-xs font-medium text-rose-800 dark:text-rose-200">
               Kamera bilan o‘qish
             </span>
           </div>
@@ -166,14 +166,14 @@ export function WarehouseHomePage(): ReactElement {
           className="flex flex-col justify-between rounded-2xl bg-cyan-50/70 p-4 border border-cyan-100 hover:border-cyan-200 dark:bg-cyan-950/20 dark:border-cyan-900/30 active:scale-[0.98] transition"
         >
           <div className="flex items-center justify-between">
-            <Store size={24} className="text-cyan-600 dark:text-cyan-400" />
-            <span className="text-sm text-cyan-500 font-bold">→</span>
+            <Store size={24} className="text-cyan-700 dark:text-cyan-400" aria-hidden />
+            <span className="text-sm text-cyan-700 font-bold" aria-hidden>→</span>
           </div>
           <div className="mt-3">
             <span className="block font-black text-base text-cyan-950 dark:text-cyan-100">
               Mijozlar
             </span>
-            <span className="block text-xs font-medium text-cyan-700/80 dark:text-cyan-300/80">
+            <span className="block text-xs font-medium text-cyan-800 dark:text-cyan-200">
               Do‘konlar & qarzlar
             </span>
           </div>
@@ -222,7 +222,7 @@ export function WarehouseHomePage(): ReactElement {
       {/* 5. Yordam */}
       <Link
         to="/m/help"
-        className="flex items-center justify-center gap-2 rounded-2xl bg-white p-3 text-center text-xs font-semibold text-gray-500 shadow-xs border border-gray-100 hover:text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:hover:text-gray-200 transition"
+        className="flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white p-3 text-center text-xs font-semibold text-gray-600 shadow-xs border border-gray-100 hover:text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-gray-100 transition"
       >
         <BookOpen size={16} aria-hidden />
         <span>Ombor & Tarqatuvchi yo‘riqnomasi</span>

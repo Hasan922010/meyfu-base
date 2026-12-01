@@ -154,18 +154,31 @@ export function MyClientsPage(): ReactElement {
       // Marshrut tartibida (v5 C4 — optimallashtirilgan tashrif ketma-ketligi)
       clientsApi.list({
         search: search || undefined,
-        page_size: 100,
+        page_size: 200,
         ordering: 'route__name,route_order,name',
       }),
   });
+  const advanceSummaryQuery = useQuery({
+    queryKey: ['clients', 'mine', 'advance-summary'],
+    enabled: search.length > 0,
+    queryFn: () => clientsApi.list({ page_size: 200 }),
+  });
 
   const rows = query.data?.results ?? [];
+  const summaryClientRows = search.length > 0 ? (advanceSummaryQuery.data?.results ?? rows) : rows;
   const totalMyClientsDebt = myDebtsSummary.data?.results
     ? myDebtsSummary.data.results.reduce((s, d) => s + Number(d.remaining || 0), 0)
-    : rows.reduce((s, c) => s + Math.max(0, Number(c.current_debt || 0)), 0);
+    : summaryClientRows.reduce((s, c) => s + Math.max(0, Number(c.current_debt || 0)), 0);
   const debtorsCount = myDebtsSummary.data?.results
     ? myDebtsSummary.data.results.length
-    : rows.filter((c) => Number(c.current_debt || 0) > 0).length;
+    : summaryClientRows.filter((c) => Number(c.current_debt || 0) > 0).length;
+  const totalClientsAdvance = summaryClientRows.reduce(
+    (s, c) => s + Math.max(0, Number(c.advance_balance || 0)),
+    0,
+  );
+  const advanceClientsCount = summaryClientRows.filter(
+    (c) => Number(c.advance_balance || 0) > 0,
+  ).length;
 
   return (
     <div className="space-y-3">
@@ -179,15 +192,27 @@ export function MyClientsPage(): ReactElement {
           <Plus size={16} aria-hidden /> Yangi mijoz
         </button>
       </div>
-      <div className="flex items-center justify-between rounded-xl bg-white p-3.5 shadow-sm dark:bg-gray-900">
-        <div>
-          <div className="text-xs text-gray-500">Mijozlarimdan jami qarzdorlik</div>
-          <div className="text-xs text-gray-400">{debtorsCount} ta qarzdor mijoz</div>
+      <div className="space-y-2.5 rounded-xl bg-white p-3.5 shadow-sm dark:bg-gray-900">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">Mijozlarimdan jami qarzdorlik</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">{debtorsCount} ta qarzdor mijoz</div>
+          </div>
+          <div className="text-lg font-extrabold text-danger">{money(totalMyClientsDebt)}</div>
         </div>
-        <div className="text-lg font-extrabold text-danger">{money(totalMyClientsDebt)}</div>
+        <div className="flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
+          <div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">Jami mijoz haqdorligi (avans)</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">{advanceClientsCount} ta haqdor mijoz</div>
+          </div>
+          <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
+            {money(totalClientsAdvance)}
+          </div>
+        </div>
       </div>
       <input
         className="field"
+        aria-label="Mijozlarni qidirish"
         placeholder="Qidirish…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
@@ -207,7 +232,7 @@ export function MyClientsPage(): ReactElement {
             >
               <button
                 onClick={() => pick(c)}
-                className="flex w-full items-center justify-between text-left active:scale-[0.99]"
+                className="flex min-h-[44px] w-full items-center justify-between py-1 text-left active:scale-[0.99]"
               >
                 <div>
                   <div className="font-medium">{c.name}</div>
@@ -241,7 +266,7 @@ export function MyClientsPage(): ReactElement {
                       setPayType('NAQD');
                       setPaySaved(false);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand/20"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-brand/10 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand/20"
                   >
                     <HandCoins size={14} aria-hidden />
                     To&apos;lov qabul qilish
@@ -254,7 +279,7 @@ export function MyClientsPage(): ReactElement {
                     setDebtAmount('');
                     setDebtNote('');
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-200"
                 >
                   Eski qarz (+)
                 </button>
@@ -267,7 +292,7 @@ export function MyClientsPage(): ReactElement {
                       setAdvType('NAQD');
                       setAdvNote('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200"
                   >
                     <Banknote size={14} aria-hidden />
                     Ortiqcha to&apos;lov (avans)

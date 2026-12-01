@@ -220,6 +220,8 @@ def _dump_postgres_sql(out_path: Path) -> None:
 
     cmd = [
         pg_dump,
+        "--clean",
+        "--if-exists",
         "--no-owner",
         "--no-privileges",
     ]
@@ -233,20 +235,26 @@ def _dump_postgres_sql(out_path: Path) -> None:
         cmd.extend(["-d", str(db_conf["NAME"])])
 
     try:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
-        )
-        with gzip.open(out_path, "wb") as gz_out:
-            if proc.stdout is not None:
-                shutil.copyfileobj(proc.stdout, gz_out)
-        _, stderr = proc.communicate()
-        if proc.returncode != 0:
-            if out_path.exists():
-                out_path.unlink()
-            raise BackupError(f"pg_dump xatosi (kod {proc.returncode}): {stderr.decode(errors='replace')}")
+        with tempfile.TemporaryFile() as err_file:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=err_file,
+                env=env,
+            )
+            with gzip.open(out_path, "wb") as gz_out:
+                if proc.stdout is not None:
+                    shutil.copyfileobj(proc.stdout, gz_out)
+            _, stderr = proc.communicate()
+            if proc.returncode != 0:
+                if not stderr:
+                    err_file.seek(0)
+                    stderr = err_file.read()
+                if out_path.exists():
+                    out_path.unlink()
+                raise BackupError(
+                    f"pg_dump xatosi (kod {proc.returncode}): {stderr.decode(errors='replace')}"
+                )
     except Exception as exc:
         if out_path.exists():
             out_path.unlink()
@@ -422,28 +430,33 @@ def _restore_postgres_sql(file_path: Path) -> None:
     if db_conf.get("NAME"):
         cmd.extend(["-d", str(db_conf["NAME"])])
 
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-    )
+    with tempfile.TemporaryFile() as err_file:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=err_file,
+            env=env,
+        )
 
-    with gzip.open(file_path, "rb") if file_path.name.endswith(".gz") else file_path.open("rb") as f_in:
-        shutil.copyfileobj(f_in, proc.stdin)
-    proc.stdin.close()
+        with gzip.open(file_path, "rb") if file_path.name.endswith(".gz") else file_path.open("rb") as f_in:
+            shutil.copyfileobj(f_in, proc.stdin)
+        proc.stdin.close()
 
-    stdout, stderr = proc.communicate()
-    if proc.returncode != 0:
-        raise RestoreError(f"psql tiklash xatosi (kod {proc.returncode}): {stderr.decode(errors='replace')}")
+        _, stderr = proc.communicate()
+        if proc.returncode != 0:
+            if not stderr:
+                err_file.seek(0)
+                stderr = err_file.read()
+            raise RestoreError(
+                f"psql tiklash xatosi (kod {proc.returncode}): {stderr.decode(errors='replace')}"
+            )
 
 
 _SYSTEM_KEEP_MODELS = {
     "contenttypes.contenttype",
     "auth.permission",
     "sessions.session",
-    "admin.logentry",
 }
 
 
@@ -599,6 +612,21 @@ def restore_backup(
         except Exception as gz_err:
             raise RestoreError(f"Zaxira fayli shikastlangan (gzip xatosi): {gz_err}") from gz_err
 
+    db_engine = connection.vendor
+    is_sql = filename.endswith((".sql.gz", ".sql"))
+    is_json = filename.endswith((".json.gz", ".json"))
+    is_sqlite = filename.endswith((".sqlite3.gz", ".sqlite3", ".sqlite"))
+
+    # Engine va format mosligini himoya nusxasi yaratishdan OLDIN tekshirish
+    if is_sql and (db_engine != "postgresql" or not shutil.which("psql")):
+        raise RestoreError(
+            "SQL zaxirasini tiklash uchun PostgreSQL va psql dasturi kerak."
+        )
+    if is_sqlite and db_engine != "sqlite":
+        raise RestoreError("SQLite zaxirasini faqat SQLite bazasiga tiklash mumkin.")
+    if not (is_sql or is_json or is_sqlite):
+        raise RestoreError(f"Qo'llab-quvvatlanmaydigan zaxira formati: {filename}")
+
     # 1. Avtomatik pre-restore himoya nusxasi
     safety_meta: dict[str, Any] | None = None
     if create_safety:
@@ -612,22 +640,13 @@ def restore_backup(
 
     # 2. Tiklash jarayoni
     logger.info("Tiklash boshlandi: %s", filename)
-    db_engine = connection.vendor
-    is_sql = filename.endswith((".sql.gz", ".sql"))
-    is_json = filename.endswith((".json.gz", ".json"))
-    is_sqlite = filename.endswith((".sqlite3.gz", ".sqlite3", ".sqlite"))
 
     try:
-        if is_sql and db_engine == "postgresql" and shutil.which("psql"):
+        if is_sql:
             _restore_postgres_sql(file_path)
-        elif is_sqlite and db_engine == "sqlite":
-            _restore_sqlite(file_path)
-        elif is_json:
-            _restore_django_json(file_path)
         elif is_sqlite:
-            raise RestoreError("SQLite zaxirasini faqat SQLite bazasiga tiklash mumkin.")
+            _restore_sqlite(file_path)
         else:
-            # Agar mos SQL tiklash vositasi bo'lmasa, loaddata orqali urinib ko'rish
             _restore_django_json(file_path)
 
         # 3. Keshni tozalash

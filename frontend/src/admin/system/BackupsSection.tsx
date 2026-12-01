@@ -15,24 +15,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 
 import { backupApi, type BackupItem } from '@/shared/api/backup';
 import { extractApiError } from '@/shared/api/client';
 import { Modal } from '@/shared/components/Modal';
+import { dateTimeShort } from '@/shared/lib/format';
+import { useToast } from '@/shared/lib/toast';
 import { useAuthStore } from '@/shared/store/authStore';
-
-function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return `${d.toLocaleDateString('uz-UZ')} ${d.toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })}`;
-  } catch {
-    return iso;
-  }
-}
 
 function ago(iso: string): string {
   const h = (Date.now() - new Date(iso).getTime()) / 3.6e6;
@@ -43,6 +33,7 @@ function ago(iso: string): string {
 
 export function BackupsSection(): ReactElement {
   const qc = useQueryClient();
+  const toast = useToast();
   const role = useAuthStore((s) => s.user?.role);
   const isSuperAdmin = role === 'SUPER_ADMIN';
 
@@ -58,6 +49,11 @@ export function BackupsSection(): ReactElement {
   const [copiedSha, setCopiedSha] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   const backups = useQuery({
     queryKey: ['system-backups'],
@@ -105,9 +101,24 @@ export function BackupsSection(): ReactElement {
   });
 
   const handleCopySha = (sha: string): void => {
-    void navigator.clipboard.writeText(sha);
-    setCopiedSha(sha);
-    setTimeout(() => setCopiedSha(null), 2000);
+    void navigator.clipboard
+      ?.writeText(sha)
+      .then(() => {
+        setCopiedSha(sha);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedSha(null), 2000);
+      })
+      .catch(() => {
+        toast.push({ kind: 'danger', title: 'Xeshni nusxalab bo‘lmadi.' });
+      });
+  };
+
+  const handleDownload = async (filename: string): Promise<void> => {
+    try {
+      await backupApi.download(filename);
+    } catch (err) {
+      toast.push({ kind: 'danger', title: extractApiError(err) });
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
@@ -158,7 +169,7 @@ export function BackupsSection(): ReactElement {
             {newest ? ago(newest.created_at) : 'Mavjud emas'}
           </div>
           <div className="text-xs text-gray-400">
-            {newest ? formatDate(newest.created_at) : "Hali zaxira olinmagan"}
+            {newest ? dateTimeShort(newest.created_at) : "Hali zaxira olinmagan"}
           </div>
         </div>
 
@@ -329,7 +340,7 @@ export function BackupsSection(): ReactElement {
                     </td>
 
                     <td className="py-3 px-3 text-xs text-gray-500">
-                      <div>{formatDate(item.created_at)}</div>
+                      <div>{dateTimeShort(item.created_at)}</div>
                       <div className="text-gray-400">{ago(item.created_at)}</div>
                     </td>
 
@@ -354,7 +365,7 @@ export function BackupsSection(): ReactElement {
                           <button
                             className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                             title="Faylni yuklab olish"
-                            onClick={() => void backupApi.download(item.filename)}
+                            onClick={() => void handleDownload(item.filename)}
                           >
                             <Download size={16} aria-hidden />
                           </button>
@@ -488,7 +499,7 @@ export function BackupsSection(): ReactElement {
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-gray-500">Yaratilgan sana:</span>
-                <span>{formatDate(restoreTarget.created_at)}</span>
+                <span>{dateTimeShort(restoreTarget.created_at)}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-gray-500">Hajmi:</span>

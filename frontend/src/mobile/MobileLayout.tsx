@@ -140,12 +140,12 @@ export function MobileLayout(): ReactElement {
       <div className="mx-auto flex min-h-full max-w-md flex-col bg-gray-50 dark:bg-gray-950">
         <RealtimeBridge />
         <header className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900 shadow-xs">
-          <Link to="/m/profile" className="flex items-center gap-2.5 truncate text-sm font-bold">
+          <Link to="/m/profile" className="flex min-h-[44px] items-center gap-2.5 truncate text-sm font-bold">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/15 text-brand text-sm font-black">
               {(user?.full_name?.[0] || 'X').toUpperCase()}
             </span>
             <span className="truncate">{user?.full_name}</span>
-            <span className="text-gray-400 font-normal">›</span>
+            <span className="text-gray-500 font-normal" aria-hidden="true">›</span>
           </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -171,7 +171,7 @@ export function MobileLayout(): ReactElement {
                 `flex min-h-[58px] min-w-[62px] flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs font-bold transition-all duration-150 active:scale-95 ${
                   tab.highlight
                     ? isActive
-                      ? 'bg-emerald-600 text-white shadow-md font-black'
+                      ? 'bg-emerald-700 text-white shadow-md font-black'
                       : 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300 font-bold'
                     : isActive
                       ? 'text-brand font-black'

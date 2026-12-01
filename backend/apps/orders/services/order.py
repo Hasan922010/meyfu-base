@@ -309,12 +309,21 @@ def build_loading_from_orders(
     date = date or business_date()
     if not orders:
         raise BusinessError(message="Buyurtma tanlanmadi.", code="NO_ORDERS")
-    for order in orders:
+    locked_orders = list(
+        Order.objects.select_for_update()
+        .select_related("client", "taken_by")
+        .filter(pk__in=[o.pk for o in orders])
+        .order_by("id")
+    )
+    if len(locked_orders) != len({o.pk for o in orders}):
+        raise BusinessError(message="Buyurtma topilmadi.", code="NOT_FOUND")
+    for order in locked_orders:
         if order.status != OrderStatus.APPROVED:
             raise BusinessError(
                 message=f"«{order.number}» tasdiqlanmagan — yuklamaga qo'shib bo'lmaydi.",
                 code="ORDER_NOT_APPROVED",
             )
+    orders = locked_orders
 
     loading = Loading.objects.create(
         date=date, distributor=distributor, warehouse=warehouse,
@@ -593,34 +602,36 @@ def give_order_on_debt(order: Order, *, user=None) -> Order:
             code="NOTHING_DELIVERED",
         )
 
-    # Agar buyurtma tasdiqlangan yuklamaga biriktirilgan bo'lsa, tovarlar tarqatuvchi
-    # mashinasida (VanStock) turadi — o'sha yerdan qarzga sotuv yaratib yakunlaymiz.
+    # Agar buyurtma yuklamaga biriktirilgan bo'lsa: tasdiqlangan bo'lsa VanStock'dan
+    # yakunlaymiz, qoralama/yuborilgan faol yuklamani esa ikki karra chiqimdan himoyalaymiz.
     if order.loading_id is not None:
         from apps.warehouse.constants import LoadingStatus
+        from apps.warehouse.models import Loading
 
-        loading = order.loading
-        if loading.status == LoadingStatus.SENT:
-            raise BusinessError(
-                message="Buyurtma yuborilgan yuklamada — avval yuklamani tasdiqlang.",
-                code="LOADING_NOT_CONFIRMED",
-            )
-        if loading.status == LoadingStatus.CONFIRMED:
-            distributor = order.assigned_to or loading.distributor or user
-            fulfill_lines = [
-                FulfillLine(item=it, delivered_quantity=rem, price=it.price)
-                for it, rem in remaining_items
-            ]
-            fulfill_order(
-                order,
-                fulfill_lines,
-                distributor=distributor,
-                payment_type=PaymentType.DEBT,
-                due_date=order.desired_date or (business_date() + timedelta(days=14)),
-                note=f"Buyurtma {order.number}",
-                user=user,
-            )
-            order.refresh_from_db()
-            return order
+        loading = Loading.all_objects.select_for_update().get(pk=order.loading_id)
+        if not loading.is_deleted:
+            if loading.status in (LoadingStatus.DRAFT, LoadingStatus.SENT):
+                raise BusinessError(
+                    message="Buyurtma yuklamada — avval yuklamani tasdiqlang yoki bekor qiling.",
+                    code="LOADING_NOT_CONFIRMED",
+                )
+            if loading.status == LoadingStatus.CONFIRMED:
+                distributor = order.assigned_to or loading.distributor or user
+                fulfill_lines = [
+                    FulfillLine(item=it, delivered_quantity=rem, price=it.price)
+                    for it, rem in remaining_items
+                ]
+                fulfill_order(
+                    order,
+                    fulfill_lines,
+                    distributor=distributor,
+                    payment_type=PaymentType.DEBT,
+                    due_date=order.desired_date or (business_date() + timedelta(days=14)),
+                    note=f"Buyurtma {order.number}",
+                    user=user,
+                )
+                order.refresh_from_db()
+                return order
 
     wh = _order_warehouse(client, order.taken_by, user)
     if wh is None:

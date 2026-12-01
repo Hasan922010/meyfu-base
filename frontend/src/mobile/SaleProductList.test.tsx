@@ -43,6 +43,9 @@ describe('SaleProductList (UX M4)', () => {
 
     expect(screen.getByText('Yuvish geli 1L')).toBeInTheDocument();
     expect(screen.getByText('Bio kukun 3kg')).toBeInTheDocument();
+    expect(screen.getAllByText('Mashinada:')).toHaveLength(2);
+    expect(screen.getByText('40 dona qoldi')).toBeInTheDocument();
+    expect(screen.getByText('42 dona qoldi')).toBeInTheDocument();
   });
 
   it('qatorga bosish — savatga 1 dona, optom narx bilan', () => {

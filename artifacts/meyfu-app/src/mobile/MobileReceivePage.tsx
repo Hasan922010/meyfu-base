@@ -173,6 +173,7 @@ export function MobileReceivePage(): ReactElement {
           </select>
           <input
             className="field"
+            aria-label="Nakladnoy raqami"
             placeholder="Nakladnoy raqami (ixtiyoriy)"
             value={invoice}
             onChange={(e) => setInvoice(e.target.value)}
@@ -188,6 +189,7 @@ export function MobileReceivePage(): ReactElement {
         />
         <input
           className="field pl-9 pr-8"
+          aria-label="Mahsulot qidirish"
           placeholder="Mahsulot qidirish — nom, SKU, shtrix-kod"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -268,7 +270,8 @@ export function MobileReceivePage(): ReactElement {
                   <span className="ml-1 text-xs text-gray-400">{r.unit}</span>
                 </span>
                 <button
-                  className="p-1 text-danger"
+                  type="button"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-danger hover:bg-danger/10"
                   onClick={() =>
                     setRows((prev) => prev.filter((_, i) => i !== idx))
                   }
@@ -299,7 +302,7 @@ export function MobileReceivePage(): ReactElement {
                     }
                   />
                 </label>
-                <div className="flex-1 space-y-0.5">
+                <label className="flex-1 space-y-0.5">
                   <span className="text-xs text-gray-500">
                     Kelish narxi ({r.unit})
                   </span>
@@ -313,7 +316,7 @@ export function MobileReceivePage(): ReactElement {
                       )
                     }
                   />
-                </div>
+                </label>
               </div>
               <div className="flex items-center justify-between text-xs text-gray-500">
                 <span>

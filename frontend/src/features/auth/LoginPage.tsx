@@ -55,7 +55,7 @@ export function LoginPage(): ReactElement {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center p-4">
+    <main className="flex min-h-full items-center justify-center p-4">
       <form
         noValidate
         toolname="login"
@@ -143,13 +143,13 @@ export function LoginPage(): ReactElement {
         <Link
           to="/reset-password"
           state={{ phone }}
-          className="block text-center text-sm text-brand hover:underline"
+          className="flex min-h-[44px] items-center justify-center text-sm text-brand hover:underline"
         >
           {t('auth.forgotLink')}
         </Link>
 
         <LanguageSwitch compact />
       </form>
-    </div>
+    </main>
   );
 }

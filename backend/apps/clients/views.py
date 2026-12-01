@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.http import HttpResponse
 from django.utils import timezone
@@ -95,7 +96,9 @@ class RouteViewSet(BaseModelViewSet):
     ordering_fields = ("name", "created_at")
 
     def get_queryset(self) -> QuerySet[Route]:
-        qs = Route.objects.select_related("distributor", "order_taker").annotate(
+        qs = Route.objects.select_related(
+            "distributor", "order_taker", "branch"
+        ).annotate(
             clients_count=Count("clients", distinct=True)
         ).order_by("name", "pk")
         own = _own_routes(self.request.user)
@@ -116,6 +119,7 @@ class RouteViewSet(BaseModelViewSet):
     def perform_create(self, serializer) -> None:
         self._save_in_branch(serializer, created_by=self.request.user)
 
+    @transaction.atomic
     def perform_update(self, serializer) -> None:
         before = serializer.instance.branch_id
         self._save_in_branch(serializer)
@@ -164,6 +168,7 @@ class RouteViewSet(BaseModelViewSet):
         own = _own_routes(request.user) or Q(distributor=request.user)
         qs = (
             Route.objects.filter(own, is_active=True)
+            .select_related("distributor", "order_taker", "branch")
             .annotate(clients_count=Count("clients", distinct=True))
             .order_by("name")
         )
@@ -294,6 +299,7 @@ class ClientViewSet(BaseModelViewSet):
                     )
         self._save_in_branch(serializer, created_by=self.request.user)
 
+    @transaction.atomic
     def perform_update(self, serializer) -> None:
         user = self.request.user
         role = getattr(user, "role", None)
@@ -397,54 +403,20 @@ class ClientViewSet(BaseModelViewSet):
     @extend_schema(summary="Mijozdan oldindan / ortiqcha to'lov (avans) qabul qilish")
     @action(detail=True, methods=["post"], url_path="advance")
     def advance(self, request: Request, pk: str | None = None) -> Response:
-        from django.db import transaction
-        from django.db.models import F
-
-        from apps.core.business_day import business_date
-        from apps.sales.services.sale import ensure_client_in_scope
-        from apps.wallet.constants import TransactionType
-        from apps.wallet.services import wallet_apply
-
-        from .models import ClientAdvance
         from .serializers import ClientAdvanceCreateSerializer
+        from .services import record_client_advance
 
-        client = self.get_object()
         s = ClientAdvanceCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         data = s.validated_data
-        amount = data["amount"]
-        payment_type = data["payment_type"]
-        pay_date = data.get("date") or business_date()
-        note = data.get("note", "")
-
-        with transaction.atomic():
-            locked = Client.objects.select_for_update().get(pk=client.pk)
-            ensure_client_in_scope(request.user, locked)
-            adv = ClientAdvance.objects.create(
-                client=locked,
-                amount=amount,
-                payment_type=payment_type,
-                date=pay_date,
-                received_by=request.user,
-                note=note,
-                created_by=request.user,
-            )
-            Client.objects.filter(pk=locked.pk).update(
-                advance_balance=F("advance_balance") + amount
-            )
-            if payment_type == "NAQD":
-                wallet_apply(
-                    distributor=request.user,
-                    transaction_type=TransactionType.DEBT_COLLECTED,
-                    amount=amount,
-                    date=pay_date,
-                    reference_type="client_advance",
-                    reference_id=adv.id,
-                    note=f"Avans: {locked.name}",
-                    user=request.user,
-                )
-            locked.refresh_from_db()
-
+        locked = record_client_advance(
+            client=self.get_object(),
+            amount=data["amount"],
+            payment_type=data["payment_type"],
+            user=request.user,
+            pay_date=data.get("date"),
+            note=data.get("note", ""),
+        )
         return ok(ClientSerializer(locked, context={"request": request}).data, status_code=201)
 
     @extend_schema(
@@ -653,10 +625,11 @@ class ClientSyncView(APIView):
                 )
             qs = qs.filter(updated_at__gt=since)
 
+        clients_data = ClientLiteSerializer(qs, many=True).data
         return ok(
             {
                 "server_time": timezone.now().isoformat(),
-                "count": qs.count(),
-                "clients": ClientLiteSerializer(qs, many=True).data,
+                "count": len(clients_data),
+                "clients": clients_data,
             }
         )

@@ -40,9 +40,9 @@ export function DashboardPage(): ReactElement {
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Kpi label="Bugungi savdo" value={money(query.data.kpi.sales_total)} />
-              <Kpi label="Sof foyda" value={money(query.data.kpi.profit)} accent="text-success" />
+              <Kpi label="Sof foyda" value={money(query.data.kpi.profit)} accent="text-emerald-700 dark:text-emerald-400" />
               <Kpi label="Naqd tushdi" value={money(query.data.kpi.cash_in)} />
-              <Kpi label="Qarzga berildi" value={money(query.data.kpi.debt_given)} accent="text-expense" />
+              <Kpi label="Qarzga berildi" value={money(query.data.kpi.debt_given)} accent="text-orange-700 dark:text-orange-400" />
               <Kpi label="Qarz undirildi" value={money(query.data.kpi.debt_collected)} />
               <Kpi label="Sotuvlar soni" value={String(query.data.kpi.sales_count)} />
               <Kpi
@@ -68,7 +68,7 @@ export function DashboardPage(): ReactElement {
                     </li>
                   ))}
                   {query.data.by_distributor.length === 0 && (
-                    <li className="text-gray-400">Bugun sotuv yo'q</li>
+                    <li className="text-gray-500 dark:text-gray-400">Bugun sotuv yo'q</li>
                   )}
                 </ul>
               </section>
@@ -83,7 +83,7 @@ export function DashboardPage(): ReactElement {
                     </li>
                   ))}
                   {query.data.top_products.length === 0 && (
-                    <li className="text-gray-400">—</li>
+                    <li className="text-gray-500 dark:text-gray-400">—</li>
                   )}
                 </ul>
               </section>
@@ -97,7 +97,7 @@ export function DashboardPage(): ReactElement {
                 {query.data.recent_sales.map((s) => (
                   <li key={s.number} className="flex items-center justify-between py-2">
                     <span>
-                      <span className="font-mono text-xs text-gray-400">{s.number}</span>{' '}
+                      <span className="font-mono text-xs text-gray-500 dark:text-gray-400">{s.number}</span>{' '}
                       {s.client} · {s.distributor}
                     </span>
                     <span className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function DashboardPage(): ReactElement {
                   </li>
                 ))}
                 {query.data.recent_sales.length === 0 && (
-                  <li className="py-4 text-center text-gray-400">Bugun sotuv yo'q</li>
+                  <li className="py-4 text-center text-gray-500 dark:text-gray-400">Bugun sotuv yo'q</li>
                 )}
               </ul>
             </section>

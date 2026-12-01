@@ -71,7 +71,7 @@ from .services.opening import (
     supplier_opening_bulk,
     supplier_opening_sheet,
 )
-from .services.purchase import confirm_purchase
+from .services.purchase import confirm_purchase, pay_purchase
 from .services.transfers import cancel_transfer, receive_transfer, send_transfer
 
 _WH_WRITE = (Role.WAREHOUSE, Role.MANAGER, Role.SUPER_ADMIN)
@@ -148,7 +148,7 @@ def _pdf_response(content: bytes, filename: str) -> HttpResponse:
 
 
 class WarehouseViewSet(BaseModelViewSet):
-    queryset = Warehouse.objects.all()
+    queryset = Warehouse.objects.select_related("manager", "opening_confirmed_by")
     serializer_class = WarehouseSerializer
     write_roles = (Role.MANAGER, Role.SUPER_ADMIN)
     central_only_write = True  # filial ochish/yopish — markaz qarori
@@ -441,7 +441,7 @@ class SupplierTransactionViewSet(BaseReadOnlyViewSet):
 
 class PurchaseViewSet(_OwnWarehouseMixin, BaseModelViewSet):
     queryset = Purchase.objects.select_related("supplier", "warehouse").prefetch_related(
-        "items__product"
+        "items__product__unit"
     )
     serializer_class = PurchaseSerializer
     write_roles = _WH_WRITE
@@ -491,12 +491,13 @@ class PurchaseViewSet(_OwnWarehouseMixin, BaseModelViewSet):
     @extend_schema(summary="To'lovni yangilash", request=PurchasePaymentSerializer)
     @action(detail=True, methods=["post"], url_path="pay")
     def pay(self, request: Request, pk: str | None = None) -> Response:
-        purchase = self.get_object()
         serializer = PurchasePaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        purchase.paid_amount = serializer.validated_data["paid_amount"]
-        purchase.recalc_totals()
-        purchase.save(update_fields=["paid_amount", "debt_amount", "updated_at"])
+        purchase = pay_purchase(
+            self.get_object(),
+            paid_amount=serializer.validated_data["paid_amount"],
+            user=request.user,
+        )
         return ok(self.get_serializer(purchase).data)
 
 
@@ -662,7 +663,7 @@ class LoadingViewSet(_OwnWarehouseMixin, BaseModelViewSet):
 
     def get_queryset(self) -> QuerySet[Loading]:
         qs = Loading.objects.select_related("distributor", "warehouse").prefetch_related(
-            "items__product"
+            "items__product__unit"
         )
         if _is_distributor(self.request.user):
             return qs.filter(distributor=self.request.user)
@@ -705,7 +706,7 @@ class LoadingViewSet(_OwnWarehouseMixin, BaseModelViewSet):
                 )
         elif not (
             request.user.is_superuser
-            or role in (Role.MANAGER, Role.SUPER_ADMIN)
+            or role in (Role.MANAGER, Role.BRANCH_MANAGER, Role.SUPER_ADMIN)
         ):
             raise BusinessError(
                 message="Yuklamani faqat tayinlangan tarqatuvchi yoki rahbar tasdiqlashi mumkin.",

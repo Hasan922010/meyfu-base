@@ -54,7 +54,7 @@ export function DistributorsMap(): ReactElement | null {
         <ul className="space-y-1 text-sm">
           {rows.map((r) => (
             <li key={r.id} className="flex justify-between gap-2">
-              <span className={r.latitude ? '' : 'text-gray-400'}>{r.name}</span>
+              <span className={r.latitude ? '' : 'text-gray-500 dark:text-gray-400'}>{r.name}</span>
               <span className="text-right text-xs text-gray-500">
                 {r.at ? timeOf(r.at) : '—'} · {money(r.sales_amount)}
               </span>

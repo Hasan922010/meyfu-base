@@ -13,31 +13,31 @@ export function SyncBadge({ state }: { state: SyncState }): ReactElement {
   let icon: ReactElement;
   if (dead > 0) {
     text = `${dead} ta yuborilmadi`;
-    cls = 'bg-danger/10 text-danger';
+    cls = 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300';
     icon = <TriangleAlert size={14} aria-hidden />;
   } else if (!online) {
     text = pending > 0 ? `Offline · ${pending} kutmoqda` : 'Offline';
-    cls = 'bg-danger/10 text-danger';
+    cls = 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300';
     icon = <CloudOff size={14} aria-hidden />;
   } else if (pending > 0 || syncing) {
     text = `Yuborilmoqda (${pending})`;
-    cls = 'bg-pending/10 text-pending';
+    cls = 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300';
     icon = <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} aria-hidden />;
   } else {
     text = 'Online';
-    cls = 'bg-success/10 text-success';
+    cls = 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
     icon = <Wifi size={14} aria-hidden />;
   }
 
   return (
     <Link
       to="/m/sync"
-      role="status"
-      aria-live="polite"
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-xs font-medium ${cls}`}
     >
-      {icon}
-      {text}
+      <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
+        {icon}
+        {text}
+      </span>
     </Link>
   );
 }

@@ -70,6 +70,7 @@ class RefreshView(TokenRefreshView):
     """Access tokenni yangilash (refresh rotation yoqilgan)."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "refresh"
 
 
 class LogoutView(APIView):

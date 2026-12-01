@@ -157,6 +157,8 @@ describe('MyClientsPage — omborchi uchun ortiqcha to‘lov (avans)', () => {
 
     expect(await screen.findByText('Mijozlarimdan jami qarzdorlik')).toBeInTheDocument();
     expect(await screen.findByText("120 000 so'm")).toBeInTheDocument();
+    expect(screen.getByText('Jami mijoz haqdorligi (avans)')).toBeInTheDocument();
+    expect(screen.getByText("50 000 so'm")).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', { name: "To'lov qabul qilish" }));
     expect(

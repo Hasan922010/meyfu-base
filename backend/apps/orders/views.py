@@ -112,7 +112,11 @@ class OrderViewSet(BaseModelViewSet):
                 status_code=403,
             )
 
-        client = Client.objects.select_related("route").get(pk=data["client"])
+        client = Client.objects.select_related("route").filter(pk=data["client"]).first()
+        if client is None:
+            raise BusinessError(
+                message="Mijoz topilmadi.", code="NOT_FOUND", status_code=404
+            )
         # Zakaz oluvchi va tarqatuvchi faqat o'z mijozi/marshruti uchun buyurtma oladi
         from apps.clients.models import is_client_off_route
         from apps.sales.services.sale import ensure_client_in_scope
@@ -128,7 +132,11 @@ class OrderViewSet(BaseModelViewSet):
             )
         taken_by = request.user
         if data.get("taken_by") and not _is_field_staff(request.user):
-            taken_by = User.objects.get(pk=data["taken_by"])
+            taken_by = User.objects.filter(pk=data["taken_by"]).first()
+            if taken_by is None:
+                raise BusinessError(
+                    message="Xodim topilmadi.", code="NOT_FOUND", status_code=404
+                )
 
         products = {
             str(p.id): p
@@ -136,14 +144,22 @@ class OrderViewSet(BaseModelViewSet):
                 id__in=[r["product"] for r in data["items"]]
             )
         }
-        lines = [
-            OrderLine(
-                product=products[str(row["product"])],
-                quantity=row["quantity"], price=row["price"],
-                is_bonus=bool(row.get("is_bonus", False)),
+        lines: list[OrderLine] = []
+        for row in data["items"]:
+            product = products.get(str(row["product"]))
+            if product is None:
+                raise BusinessError(
+                    message=f"Mahsulot topilmadi: {row['product']}",
+                    code="NOT_FOUND",
+                    status_code=404,
+                )
+            lines.append(
+                OrderLine(
+                    product=product,
+                    quantity=row["quantity"], price=row["price"],
+                    is_bonus=bool(row.get("is_bonus", False)),
+                )
             )
-            for row in data["items"]
-        ]
         result = create_order(
             client=client,
             taken_by=taken_by,
@@ -297,8 +313,10 @@ class OrderViewSet(BaseModelViewSet):
                    request=None)
     @action(detail=False, methods=["get"], url_path="for-loading")
     def for_loading(self, request: Request) -> Response:
-        qs = Order.objects.select_related("client", "taken_by").filter(
-            status=OrderStatus.APPROVED
+        qs = (
+            Order.objects.select_related("client", "taken_by", "assigned_to", "loading")
+            .prefetch_related("items__product__unit")
+            .filter(status=OrderStatus.APPROVED)
         )
         # filial xodimi faqat o'z filiali buyurtmalarini ko'radi (audit SEC-113)
         qs = scope_queryset(qs, request.user, "client__branch")

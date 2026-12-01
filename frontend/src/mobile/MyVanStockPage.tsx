@@ -24,11 +24,12 @@ export function MyVanStockPage(): ReactElement {
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">Mashina qoldig‘i</h1>
-      <p className="text-xs text-gray-400">
+      <p className="text-xs text-gray-500 dark:text-gray-400">
         Internet bo'lmasa ham sotuvdan keyin darhol yangilanadi
       </p>
       <input
         className="field"
+        aria-label="Mashina qoldig‘ini qidirish"
         placeholder="Qidirish…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}

@@ -269,7 +269,7 @@ def create_sale(
         for vs in VanStock.objects.select_for_update().filter(
             distributor=distributor,
             product__in=[ln.product for ln in lines],
-        )
+        ).order_by("product_id")
     }
     requested: dict = {}
     for line in lines:
@@ -391,7 +391,7 @@ def create_sale(
 
 
 def _apply_stock_and_debt(sale: Sale, lines: list[SaleLine], distributor, client) -> None:
-    for line in lines:
+    for line in sorted(lines, key=lambda ln: str(ln.product.id)):
         van_apply(distributor=distributor, product=line.product,
                   quantity=-line.quantity)
 

@@ -146,6 +146,7 @@ export function DayCloseWizard(): ReactElement {
 
   return (
     <div className="space-y-4">
+      <h1 className="text-xl font-bold">Kunni yopish</h1>
       {/* 3-Step Ergonomic Progress Indicator */}
       <div className="card-minimal p-3" role="tablist" aria-label="Kun yopish bosqichlari">
         <div className="flex items-center justify-between">
@@ -161,12 +162,12 @@ export function DayCloseWizard(): ReactElement {
                   if (item.step < step) setStep(item.step as Step);
                 }}
                 disabled={item.step > step}
-                className={`flex items-center gap-2 text-left transition ${
+                className={`flex min-h-[44px] items-center gap-2 text-left transition ${
                   step === item.step
                     ? 'text-brand font-bold'
                     : step > item.step
                       ? 'text-success font-medium cursor-pointer'
-                      : 'text-gray-400 cursor-not-allowed'
+                      : 'text-gray-500 dark:text-gray-400 cursor-not-allowed'
                 }`}
                 aria-current={step === item.step ? 'step' : undefined}
               >
@@ -219,7 +220,7 @@ export function DayCloseWizard(): ReactElement {
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"
-                  className="text-xs text-brand font-semibold hover:underline"
+                  className="inline-flex min-h-[44px] items-center px-2 text-xs text-brand font-semibold hover:underline"
                   onClick={() =>
                     setRows((prev) =>
                       prev.map((r) => ({ ...r, quantity: String(r.suggested) })),
@@ -228,10 +229,10 @@ export function DayCloseWizard(): ReactElement {
                 >
                   Hammasi
                 </button>
-                <span className="text-gray-300">|</span>
+                <span className="self-center text-gray-300" aria-hidden>|</span>
                 <button
                   type="button"
-                  className="text-xs text-gray-500 font-semibold hover:underline"
+                  className="inline-flex min-h-[44px] items-center px-2 text-xs text-gray-600 dark:text-gray-300 font-semibold hover:underline"
                   onClick={() =>
                     setRows((prev) =>
                       prev.map((r) => ({ ...r, quantity: '0' })),
@@ -465,8 +466,8 @@ export function DayCloseWizard(): ReactElement {
               <ArrowLeft size={18} aria-hidden /> Orqaga
             </button>
             <button
-              className="btn min-h-[50px] flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm active:scale-[0.98] transition disabled:opacity-50"
-              disabled={submit.isPending || unsent > 0}
+              className="btn min-h-[50px] flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl shadow-sm active:scale-[0.98] transition disabled:opacity-50"
+              disabled={submit.isPending || unsent > 0 || !warehouses.data?.results[0]?.id}
               onClick={() => submit.mutate()}
             >
               {submit.isPending ? 'Yopilmoqda…' : 'Kunni yopish'}

@@ -88,6 +88,7 @@ export function ExpensesPage(): ReactElement {
 
       <select
         className="field max-w-[200px]"
+        aria-label="Xarajat holati bo‘yicha filtr"
         value={status}
         onChange={(e) => {
           setStatus(e.target.value);

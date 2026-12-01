@@ -71,7 +71,9 @@ export function ProductTable({
                 />
               </th>
             )}
-            <th className="w-12 p-3" />
+            <th className="w-12 p-3">
+              <span className="sr-only">Rasm</span>
+            </th>
             <SortableHeader field="name" currentOrdering={ordering} onSort={onSort}>
               Mahsulot
             </SortableHeader>
@@ -90,7 +92,11 @@ export function ProductTable({
             <SortableHeader field="is_active" currentOrdering={ordering} onSort={onSort} align="center">
               Holat
             </SortableHeader>
-            {canWrite && <th className="w-20 p-3" />}
+            {canWrite && (
+              <th className="w-20 p-3">
+                <span className="sr-only">Amallar</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">

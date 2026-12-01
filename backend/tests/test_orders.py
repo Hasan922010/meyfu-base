@@ -1017,3 +1017,64 @@ def test_order_reserves_stock_and_give_on_debt_deducts_warehouse(van_stocked):
     assert r_fail.data["error"]["code"] == "INSUFFICIENT_STOCK"
 
 
+@pytest.mark.django_db
+def test_give_order_on_debt_rejects_draft_loading_and_allows_after_cancel(van_stocked):
+    """DRAFT yuklamadagi buyurtma qarzga berilmaydi (2x chiqim oldini olish); yuklama bekor qilingach beriladi."""
+    from rest_framework.test import APIClient
+
+    from apps.orders.models import Order
+    from apps.orders.services.order import approve_order, build_loading_from_orders
+    from apps.users.models import User
+    from apps.warehouse.constants import MovementType
+    from apps.warehouse.models import Stock
+    from apps.warehouse.services.loading import cancel_loading
+    from apps.warehouse.services.stock import apply_movement
+
+    agent = User.objects.create_user(
+        phone="+998907770094", password="pass12345", full_name="Agent 94",
+        role="ORDER_TAKER", can_sell_on_debt=True,
+    )
+    agent_api = APIClient()
+    agent_api.force_authenticate(user=agent)
+
+    wh = van_stocked["warehouse"]
+    client, product = van_stocked["client"], _product(van_stocked["product"])
+    client.assigned_to = agent
+    client.save(update_fields=["assigned_to"])
+
+    apply_movement(
+        warehouse=wh, product=product, quantity=Decimal("10"),
+        movement_type=MovementType.IN_PURCHASE, user=agent,
+    )
+
+    created = agent_api.post(
+        "/api/v1/orders/",
+        {
+            "client": str(client.id),
+            "items": [{"product": str(product.id), "quantity": "3", "price": "25000"}],
+            "payment_intent": "QARZ",
+            "place": True,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    order = Order.objects.get(pk=created.data["data"]["id"])
+    order = approve_order(order, user=agent)
+    loading = build_loading_from_orders(
+        distributor=van_stocked["distributor"], warehouse=wh, orders=[order], user=agent,
+    )
+
+    r_blocked = agent_api.post(f"/api/v1/orders/{order.id}/give-on-debt/")
+    assert r_blocked.status_code == 409
+    assert r_blocked.data["error"]["code"] == "LOADING_NOT_CONFIRMED"
+    st = Stock.objects.get(warehouse=wh, product=product)
+    assert st.quantity == Decimal("10.000")
+
+    # DRAFT yuklama bekor qilingach (is_deleted=True), buyurtmani ombordan berish ishlaydi
+    cancel_loading(loading, user=agent)
+    r_ok = agent_api.post(f"/api/v1/orders/{order.id}/give-on-debt/")
+    assert r_ok.status_code == 200
+    st.refresh_from_db()
+    assert st.quantity == Decimal("7.000")
+
+

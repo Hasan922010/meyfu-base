@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useState } from 'react';
 
+import { extractApiError } from '@/shared/api/client';
+
 import { db } from './db';
 import { deadCount, pendingCount } from './outbox';
 import { fullSync, pushOutbox } from './sync';
@@ -12,12 +14,14 @@ export interface SyncState {
   dead: number;
   syncing: boolean;
   lastPull: string | null;
+  error?: string | null;
   runSync: () => Promise<void>;
 }
 
 export function useSync(): SyncState {
   const [online, setOnline] = useState<boolean>(navigator.onLine);
   const [syncing, setSyncing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
   const pending =
     useLiveQuery(() => pendingCount(), [], 0) ?? 0;
@@ -29,8 +33,11 @@ export function useSync(): SyncState {
 
   const runSync = useCallback(async () => {
     setSyncing(true);
+    setError(null);
     try {
       await fullSync();
+    } catch (err) {
+      setError(extractApiError(err));
     } finally {
       setSyncing(false);
     }
@@ -56,5 +63,5 @@ export function useSync(): SyncState {
     };
   }, []);
 
-  return { online, pending, dead, syncing, lastPull, runSync };
+  return { online, pending, dead, syncing, lastPull, error, runSync };
 }

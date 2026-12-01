@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { queryClient } from '@/app/queryClient';
 import { useAuthStore } from '@/shared/store/authStore';
 import type { User } from '@/shared/types/api';
+import type { Debt } from '@/shared/types/sales';
 
 import { db } from './db';
 import { dueOps, enqueue, unsentCount } from './outbox';
@@ -17,8 +18,15 @@ const CLIENT = {
   debt_limit: '0', current_debt: '500000', is_blocked: false,
 };
 
+const DEBT: Debt = {
+  id: 'd1', client: 'c1', client_name: "Do'kon", client_phone: '', sale: null,
+  sale_number: null, amount: '500000', paid_amount: '0', remaining: '500000',
+  due_date: null, status: 'ACTIVE', status_display: 'Faol',
+  created_at: '2026-12-01T00:00:00Z',
+};
+
 beforeEach(async () => {
-  await Promise.all([db.outbox.clear(), db.clients.clear(), db.meta.clear()]);
+  await Promise.all([db.outbox.clear(), db.clients.clear(), db.debts.clear(), db.meta.clear()]);
   queryClient.clear();
   useAuthStore.setState({ user: null });
 });
@@ -42,13 +50,15 @@ describe('audit FE-101 — lokal ma’lumot foydalanuvchiga tegishli', () => {
     expect(dueForA).toHaveLength(1);
   });
 
-  it('boshqa foydalanuvchi kirsa oldingisining mijozlari o‘chiriladi', async () => {
+  it('boshqa foydalanuvchi kirsa oldingisining mijozlari va qarzlari o‘chiriladi', async () => {
     await bindLocalSession('user-a');
     await db.clients.put(CLIENT);
+    await db.debts.put(DEBT);
 
     await bindLocalSession('user-b');
 
     expect(await db.clients.count()).toBe(0);
+    expect(await db.debts.count()).toBe(0);
   });
 
   it('o‘sha foydalanuvchi qayta kirsa kesh saqlanadi', async () => {
@@ -72,15 +82,17 @@ describe('audit FE-101 — lokal ma’lumot foydalanuvchiga tegishli', () => {
     expect((await db.outbox.get('legacy'))?.owner_id).toBe('user-a');
   });
 
-  it('chiqishda mijozlar keshi va so‘rovlar keshi tozalanadi, navbat qoladi', async () => {
+  it('chiqishda mijozlar va qarzlar keshi tozalanadi, navbat qoladi', async () => {
     loginAs('user-a');
     await enqueue('sale', { total: 1 }, 'Sotuv · A');
     await db.clients.put(CLIENT);
+    await db.debts.put(DEBT);
     queryClient.setQueryData(['sales'], [{ id: 's1' }]);
 
     await resetLocalSession();
 
     expect(await db.clients.count()).toBe(0);
+    expect(await db.debts.count()).toBe(0);
     expect(queryClient.getQueryData(['sales'])).toBeUndefined();
     expect(await db.outbox.count()).toBe(1);
   });

@@ -2,21 +2,16 @@ import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 
 import { AdminLayout } from '@/admin/AdminLayout';
-import { ClientsPage } from '@/admin/clients/ClientsPage';
-import { DashboardPage } from '@/admin/DashboardPage';
-import { DistributorsPage } from '@/admin/distributors/DistributorsPage';
-import { DayClosePage } from '@/admin/dayclose/DayClosePage';
-import { ExpensesPage } from '@/admin/expenses/ExpensesPage';
-import { OrdersPage } from '@/admin/orders/OrdersPage';
-import { ProductsPage } from '@/admin/products/ProductsPage';
-import { RoutesPage } from '@/admin/routes/RoutesPage';
-import { SalesPage } from '@/admin/sales/SalesPage';
-import { StaffPage } from '@/admin/staff/StaffPage';
-import { WarehousePage } from '@/admin/warehouse/WarehousePage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
+import { MobileLayout } from '@/mobile/MobileLayout';
+import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
+import { NotFound } from '@/shared/components/NotFound';
+import { ProtectedRoute } from '@/shared/components/ProtectedRoute';
+import { isDesktopForced, useIsMobile } from '@/shared/lib/useIsMobile';
+import { useAuthStore } from '@/shared/store/authStore';
 
-// PERF-001: kam ochiladigan / og'ir admin sahifalari — alohida bo'lakda
+// Har sahifa o'z chunk'iga ajratiladi — admin/mobil kodlari aralashmasin va asosiy bundle kichrayadi
 function lz(load: () => Promise<Record<string, unknown>>, name: string) {
   return lazy(async () => {
     const mod = await load();
@@ -24,68 +19,63 @@ function lz(load: () => Promise<Record<string, unknown>>, name: string) {
   });
 }
 
+const DashboardPage = lz(() => import('@/admin/DashboardPage'), 'DashboardPage');
+const ProductsPage = lz(() => import('@/admin/products/ProductsPage'), 'ProductsPage');
+const WarehousePage = lz(() => import('@/admin/warehouse/WarehousePage'), 'WarehousePage');
+const ClientsPage = lz(() => import('@/admin/clients/ClientsPage'), 'ClientsPage');
+const RoutesPage = lz(() => import('@/admin/routes/RoutesPage'), 'RoutesPage');
+const SalesPage = lz(() => import('@/admin/sales/SalesPage'), 'SalesPage');
+const OrdersPage = lz(() => import('@/admin/orders/OrdersPage'), 'OrdersPage');
+const DayClosePage = lz(() => import('@/admin/dayclose/DayClosePage'), 'DayClosePage');
+const ExpensesPage = lz(() => import('@/admin/expenses/ExpensesPage'), 'ExpensesPage');
+const StaffPage = lz(() => import('@/admin/staff/StaffPage'), 'StaffPage');
+const DistributorsPage = lz(() => import('@/admin/distributors/DistributorsPage'), 'DistributorsPage');
 const BranchesPage = lz(() => import('@/admin/branches/BranchesPage'), 'BranchesPage');
 const BranchPage = lz(() => import('@/admin/branches/BranchPage'), 'BranchPage');
-const BranchPricesPage = lz(
-  () => import('@/admin/branches/BranchPricesPage'),
-  'BranchPricesPage',
-);
-const BranchActivityPage = lz(
-  () => import('@/admin/branches/BranchActivityPage'),
-  'BranchActivityPage',
-);
+const BranchPricesPage = lz(() => import('@/admin/branches/BranchPricesPage'), 'BranchPricesPage');
+const BranchActivityPage = lz(() => import('@/admin/branches/BranchActivityPage'), 'BranchActivityPage');
 const DebtsPage = lz(() => import('@/admin/finance/DebtsPage'), 'DebtsPage');
 const FinancePage = lz(() => import('@/admin/finance/FinancePage'), 'FinancePage');
 const OcrPage = lz(() => import('@/admin/ocr/OcrPage'), 'OcrPage');
-const OpeningBalancesPage = lz(
-  () => import('@/admin/opening-balances/OpeningBalancesPage'),
-  'OpeningBalancesPage',
-);
+const OpeningBalancesPage = lz(() => import('@/admin/opening-balances/OpeningBalancesPage'), 'OpeningBalancesPage');
 const PayrollPage = lz(() => import('@/admin/payroll/PayrollPage'), 'PayrollPage');
 const RefDataPage = lz(() => import('@/admin/refdata/RefDataPage'), 'RefDataPage');
 const ReportsPage = lz(() => import('@/admin/reports/ReportsPage'), 'ReportsPage');
 const SettingsPage = lz(() => import('@/admin/SettingsPage'), 'SettingsPage');
-const SystemHealthPage = lz(
-  () => import('@/admin/system/SystemHealthPage'),
-  'SystemHealthPage',
-);
+const SystemHealthPage = lz(() => import('@/admin/system/SystemHealthPage'), 'SystemHealthPage');
 const AuditLogPage = lz(() => import('@/admin/system/AuditLogPage'), 'AuditLogPage');
 const SyncLogPage = lz(() => import('@/admin/system/SyncLogPage'), 'SyncLogPage');
 const GuidePage = lz(() => import('@/shared/help/GuidePage'), 'GuidePage');
-import { DayCloseWizard } from '@/mobile/DayCloseWizard';
-import { MobileAdminDayClose } from '@/mobile/admin/MobileAdminDayClose';
-import { MobileAdminDebts } from '@/mobile/admin/MobileAdminDebts';
-import { MobileAdminExpenses } from '@/mobile/admin/MobileAdminExpenses';
-import { MobileAdminHome } from '@/mobile/admin/MobileAdminHome';
-import { MobileAdminReports } from '@/mobile/admin/MobileAdminReports';
-import { MobileAdminSales } from '@/mobile/admin/MobileAdminSales';
-import { MobileHomePage } from '@/mobile/MobileHomePage';
-import { MobileLayout } from '@/mobile/MobileLayout';
-import { MobileReceivePage } from '@/mobile/MobileReceivePage';
-import { MobileStockPage } from '@/mobile/MobileStockPage';
-import { WarehouseHomePage } from '@/mobile/WarehouseHomePage';
-import { MyClientsPage } from '@/mobile/MyClientsPage';
-import { MyLoadingPage } from '@/mobile/MyLoadingPage';
-import { MyExpensesPage } from '@/mobile/MyExpensesPage';
-import { MyPayrollPage } from '@/mobile/MyPayrollPage';
-import { MyReportPage } from '@/mobile/MyReportPage';
-import { MyVanStockPage } from '@/mobile/MyVanStockPage';
-import { MyVisitsPage } from '@/mobile/MyVisitsPage';
-import { MyOrdersPage } from '@/mobile/MyOrdersPage';
-import { NewExpensePage } from '@/mobile/NewExpensePage';
-import { NewReturnPage } from '@/mobile/NewReturnPage';
-import { NewOrderPage } from '@/mobile/NewOrderPage';
-import { NewSalePage } from '@/mobile/NewSalePage';
-import { ProfilePage } from '@/mobile/ProfilePage';
-import { ScanInvoicePage } from '@/mobile/ScanInvoicePage';
-import { SyncPage } from '@/mobile/SyncPage';
-import { MobileOpeningStockPage } from '@/mobile/MobileOpeningStockPage';
-import { OrderTakerHomePage } from '@/mobile/OrderTakerHomePage';
-import { WalletPage } from '@/mobile/WalletPage';
-import { NotFound } from '@/shared/components/NotFound';
-import { ProtectedRoute } from '@/shared/components/ProtectedRoute';
-import { isDesktopForced, useIsMobile } from '@/shared/lib/useIsMobile';
-import { useAuthStore } from '@/shared/store/authStore';
+
+const DayCloseWizard = lz(() => import('@/mobile/DayCloseWizard'), 'DayCloseWizard');
+const MobileAdminDayClose = lz(() => import('@/mobile/admin/MobileAdminDayClose'), 'MobileAdminDayClose');
+const MobileAdminDebts = lz(() => import('@/mobile/admin/MobileAdminDebts'), 'MobileAdminDebts');
+const MobileAdminExpenses = lz(() => import('@/mobile/admin/MobileAdminExpenses'), 'MobileAdminExpenses');
+const MobileAdminHome = lz(() => import('@/mobile/admin/MobileAdminHome'), 'MobileAdminHome');
+const MobileAdminReports = lz(() => import('@/mobile/admin/MobileAdminReports'), 'MobileAdminReports');
+const MobileAdminSales = lz(() => import('@/mobile/admin/MobileAdminSales'), 'MobileAdminSales');
+const MobileHomePage = lz(() => import('@/mobile/MobileHomePage'), 'MobileHomePage');
+const MobileReceivePage = lz(() => import('@/mobile/MobileReceivePage'), 'MobileReceivePage');
+const MobileStockPage = lz(() => import('@/mobile/MobileStockPage'), 'MobileStockPage');
+const WarehouseHomePage = lz(() => import('@/mobile/WarehouseHomePage'), 'WarehouseHomePage');
+const MyClientsPage = lz(() => import('@/mobile/MyClientsPage'), 'MyClientsPage');
+const MyLoadingPage = lz(() => import('@/mobile/MyLoadingPage'), 'MyLoadingPage');
+const MyExpensesPage = lz(() => import('@/mobile/MyExpensesPage'), 'MyExpensesPage');
+const MyPayrollPage = lz(() => import('@/mobile/MyPayrollPage'), 'MyPayrollPage');
+const MyReportPage = lz(() => import('@/mobile/MyReportPage'), 'MyReportPage');
+const MyVanStockPage = lz(() => import('@/mobile/MyVanStockPage'), 'MyVanStockPage');
+const MyVisitsPage = lz(() => import('@/mobile/MyVisitsPage'), 'MyVisitsPage');
+const MyOrdersPage = lz(() => import('@/mobile/MyOrdersPage'), 'MyOrdersPage');
+const NewExpensePage = lz(() => import('@/mobile/NewExpensePage'), 'NewExpensePage');
+const NewReturnPage = lz(() => import('@/mobile/NewReturnPage'), 'NewReturnPage');
+const NewOrderPage = lz(() => import('@/mobile/NewOrderPage'), 'NewOrderPage');
+const NewSalePage = lz(() => import('@/mobile/NewSalePage'), 'NewSalePage');
+const ProfilePage = lz(() => import('@/mobile/ProfilePage'), 'ProfilePage');
+const ScanInvoicePage = lz(() => import('@/mobile/ScanInvoicePage'), 'ScanInvoicePage');
+const SyncPage = lz(() => import('@/mobile/SyncPage'), 'SyncPage');
+const MobileOpeningStockPage = lz(() => import('@/mobile/MobileOpeningStockPage'), 'MobileOpeningStockPage');
+const OrderTakerHomePage = lz(() => import('@/mobile/OrderTakerHomePage'), 'OrderTakerHomePage');
+const WalletPage = lz(() => import('@/mobile/WalletPage'), 'WalletPage');
 
 const FIELD_ROLES = ['DISTRIBUTOR', 'WAREHOUSE', 'ORDER_TAKER'];
 const ADMIN_ROLES = ['SUPER_ADMIN', 'MANAGER', 'BRANCH_MANAGER', 'ACCOUNTANT'];
@@ -117,9 +107,11 @@ const DistributorCardPage = lazy(() =>
 
 function Lazy({ children }: { children: ReactElement }): ReactElement {
   return (
-    <Suspense fallback={<p className="p-6 text-gray-500">Yuklanmoqda…</p>}>
-      {children}
-    </Suspense>
+    <ErrorBoundary variant="page">
+      <Suspense fallback={<p className="p-6 text-gray-500">Yuklanmoqda…</p>}>
+        {children}
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 
@@ -144,22 +136,22 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'products', element: <ProductsPage /> },
-      { path: 'warehouse', element: <WarehousePage /> },
+      { index: true, element: <Lazy><DashboardPage /></Lazy> },
+      { path: 'products', element: <Lazy><ProductsPage /></Lazy> },
+      { path: 'warehouse', element: <Lazy><WarehousePage /></Lazy> },
       { path: 'branches', element: <Lazy><BranchesPage /></Lazy> },
       { path: 'branches/:id', element: <Lazy><BranchPage /></Lazy> },
       { path: 'branches/:id/prices', element: <Lazy><BranchPricesPage /></Lazy> },
       { path: 'branches/:id/:kind', element: <Lazy><BranchActivityPage /></Lazy> },
-      { path: 'clients', element: <ClientsPage /> },
-      { path: 'routes', element: <RoutesPage /> },
-      { path: 'sales', element: <SalesPage /> },
-      { path: 'orders', element: <OrdersPage /> },
-      { path: 'day-close', element: <DayClosePage /> },
-      { path: 'expenses', element: <ExpensesPage /> },
+      { path: 'clients', element: <Lazy><ClientsPage /></Lazy> },
+      { path: 'routes', element: <Lazy><RoutesPage /></Lazy> },
+      { path: 'sales', element: <Lazy><SalesPage /></Lazy> },
+      { path: 'orders', element: <Lazy><OrdersPage /></Lazy> },
+      { path: 'day-close', element: <Lazy><DayClosePage /></Lazy> },
+      { path: 'expenses', element: <Lazy><ExpensesPage /></Lazy> },
       { path: 'debts', element: <Lazy><DebtsPage /></Lazy> },
       { path: 'finance', element: <Lazy><FinancePage /></Lazy> },
-      { path: 'staff', element: <StaffPage /> },
+      { path: 'staff', element: <Lazy><StaffPage /></Lazy> },
       {
         path: 'opening-balances',
         element: (
@@ -168,7 +160,7 @@ const router = createBrowserRouter([
           </Lazy>
         ),
       },
-      { path: 'distributors', element: <DistributorsPage /> },
+      { path: 'distributors', element: <Lazy><DistributorsPage /></Lazy> },
       {
         path: 'distributors/:id',
         element: (
@@ -201,34 +193,34 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <MobileHome /> },
-      { path: 'a/expenses', element: <MobileAdminExpenses /> },
-      { path: 'a/dayclose', element: <MobileAdminDayClose /> },
-      { path: 'a/reports', element: <MobileAdminReports /> },
-      { path: 'a/sales', element: <MobileAdminSales /> },
-      { path: 'a/debts', element: <MobileAdminDebts /> },
-      { path: 'receive', element: <MobileReceivePage /> },
-      { path: 'stock', element: <MobileStockPage /> },
-      { path: 'opening-stock', element: <MobileOpeningStockPage /> },
-      { path: 'loading', element: <MyLoadingPage /> },
-      { path: 'orders', element: <MyOrdersPage /> },
-      { path: 'order/new', element: <NewOrderPage /> },
-      { path: 'sale', element: <NewSalePage /> },
-      { path: 'sale/new', element: <NewSalePage /> },
-      { path: 'wallet', element: <WalletPage /> },
-      { path: 'expenses', element: <MyExpensesPage /> },
-      { path: 'expense/new', element: <NewExpensePage /> },
-      { path: 'return/new', element: <NewReturnPage /> },
-      { path: 'payroll', element: <MyPayrollPage /> },
-      { path: 'report', element: <MyReportPage /> },
+      { index: true, element: <Lazy><MobileHome /></Lazy> },
+      { path: 'a/expenses', element: <Lazy><MobileAdminExpenses /></Lazy> },
+      { path: 'a/dayclose', element: <Lazy><MobileAdminDayClose /></Lazy> },
+      { path: 'a/reports', element: <Lazy><MobileAdminReports /></Lazy> },
+      { path: 'a/sales', element: <Lazy><MobileAdminSales /></Lazy> },
+      { path: 'a/debts', element: <Lazy><MobileAdminDebts /></Lazy> },
+      { path: 'receive', element: <Lazy><MobileReceivePage /></Lazy> },
+      { path: 'stock', element: <Lazy><MobileStockPage /></Lazy> },
+      { path: 'opening-stock', element: <Lazy><MobileOpeningStockPage /></Lazy> },
+      { path: 'loading', element: <Lazy><MyLoadingPage /></Lazy> },
+      { path: 'orders', element: <Lazy><MyOrdersPage /></Lazy> },
+      { path: 'order/new', element: <Lazy><NewOrderPage /></Lazy> },
+      { path: 'sale', element: <Lazy><NewSalePage /></Lazy> },
+      { path: 'sale/new', element: <Lazy><NewSalePage /></Lazy> },
+      { path: 'wallet', element: <Lazy><WalletPage /></Lazy> },
+      { path: 'expenses', element: <Lazy><MyExpensesPage /></Lazy> },
+      { path: 'expense/new', element: <Lazy><NewExpensePage /></Lazy> },
+      { path: 'return/new', element: <Lazy><NewReturnPage /></Lazy> },
+      { path: 'payroll', element: <Lazy><MyPayrollPage /></Lazy> },
+      { path: 'report', element: <Lazy><MyReportPage /></Lazy> },
       { path: 'debts', element: <Navigate to="/m/clients" replace /> },
-      { path: 'clients', element: <MyClientsPage /> },
-      { path: 'van', element: <MyVanStockPage /> },
-      { path: 'visits', element: <MyVisitsPage /> },
-      { path: 'close', element: <DayCloseWizard /> },
-      { path: 'scan', element: <ScanInvoicePage /> },
-      { path: 'sync', element: <SyncPage /> },
-      { path: 'profile', element: <ProfilePage /> },
+      { path: 'clients', element: <Lazy><MyClientsPage /></Lazy> },
+      { path: 'van', element: <Lazy><MyVanStockPage /></Lazy> },
+      { path: 'visits', element: <Lazy><MyVisitsPage /></Lazy> },
+      { path: 'close', element: <Lazy><DayCloseWizard /></Lazy> },
+      { path: 'scan', element: <Lazy><ScanInvoicePage /></Lazy> },
+      { path: 'sync', element: <Lazy><SyncPage /></Lazy> },
+      { path: 'profile', element: <Lazy><ProfilePage /></Lazy> },
       { path: 'help', element: <Lazy><GuidePage /></Lazy> },
     ],
   },

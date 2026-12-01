@@ -18,7 +18,7 @@ export function ThemeToggle(): ReactElement {
   return (
     <button
       type="button"
-      className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
       aria-label={LABEL[choice]}
       title={LABEL[choice]}
       onClick={() => {

@@ -24,7 +24,7 @@ class DistributorWallet(BaseModel):
     )
     balance = models.DecimalField(_("balans"), **_MONEY, default=_ZERO)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         verbose_name = _("hamyon")
         verbose_name_plural = _("hamyonlar")
 

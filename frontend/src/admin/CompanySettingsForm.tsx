@@ -232,7 +232,17 @@ function AssetRow({
   onPick: (f: File | null) => void;
   onRemove: (r: boolean) => void;
 }): ReactElement {
-  const preview = picked ? URL.createObjectURL(picked) : removed ? null : current;
+  const [pickedUrl, setPickedUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!picked) {
+      setPickedUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(picked);
+    setPickedUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [picked]);
+  const preview = picked ? pickedUrl : removed ? null : current;
   return (
     <div className="space-y-1">
       <span className="text-sm font-medium">{label}</span>

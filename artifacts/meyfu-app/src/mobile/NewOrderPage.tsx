@@ -5,17 +5,20 @@ import {
   Gift,
   X,
 } from 'lucide-react';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { saveOrderLocal, type LocalOrderLine } from '@/offline/actions';
 import { db } from '@/offline/db';
 import { useSync } from '@/offline/useSync';
+import { catalogApi } from '@/shared/api/catalog';
+import { extractApiError } from '@/shared/api/client';
 import { PriceFormulaCard } from '@/shared/components/PriceFormulaCard';
 import { QuantityStepper } from '@/shared/components/QuantityStepper';
-import { money, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, productUnitLabel } from '@/shared/lib/format';
 import { businessDateISO } from '@/shared/lib/businessDay';
 import { paymentLabel } from '@/shared/lib/labels';
+import { useToast } from '@/shared/lib/toast';
 import { computePromotionalBonuses } from '@/shared/lib/bonusCalculator';
 
 type Step = 'client' | 'items' | 'meta' | 'done';
@@ -28,10 +31,6 @@ const INTENTS: Array<{ v: Intent; l: string }> = [
     l: paymentLabel(v),
   })),
 ];
-
-function plusDays(days: number): string {
-  return businessDateISO(days);
-}
 
 function orderUnitInfo(p: {
   unit?: string | undefined;
@@ -47,6 +46,7 @@ function orderUnitInfo(p: {
 
 export function NewOrderPage(): ReactElement {
   const navigate = useNavigate();
+  const toast = useToast();
   const { online, pending } = useSync();
   const [step, setStep] = useState<Step>('client');
 
@@ -62,9 +62,34 @@ export function NewOrderPage(): ReactElement {
   const [picked, setPicked] = useState<string>('');
   const [pickedPrice, setPickedPrice] = useState<string>('');
   const [intent, setIntent] = useState<Intent>('');
-  const [desired, setDesired] = useState<string>(plusDays(1));
+  const [desired, setDesired] = useState<string>(() => businessDateISO(1));
   const [note, setNote] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
+  const [liveStockMap, setLiveStockMap] = useState<Record<string, string | number>>({});
+
+  // Onlayn rejimda tovarlarning joriy ombor qoldig'ini barcha xodimlar uchun yangilash
+  useEffect(() => {
+    if (step !== 'items' || !online) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const nextMap: Record<string, string | number> = {};
+        for (let page = 1; ; page += 1) {
+          const res = await catalogApi.products({ page, page_size: 200 });
+          for (const item of res.results ?? []) {
+            if (item.available_stock !== undefined) nextMap[item.id] = item.available_stock;
+          }
+          if (!res.next || cancelled) break;
+        }
+        if (!cancelled) setLiveStockMap(nextMap);
+      } catch {
+        // Oflayn yoki vaqtinchalik xatoda Dexie keshidagi qoldiq ko'rsatiladi
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [step, online]);
 
   const client = clients.find((c) => c.id === clientId);
   const total = useMemo(
@@ -167,6 +192,11 @@ export function NewOrderPage(): ReactElement {
         lines: allLines,
       });
       setStep('done');
+    } catch (err) {
+      toast.push({
+        kind: 'danger',
+        title: extractApiError(err) || "Telefonda saqlab bo'lmadi — qayta urinib ko'ring.",
+      });
     } finally {
       setSaving(false);
     }
@@ -261,15 +291,17 @@ export function NewOrderPage(): ReactElement {
             value={productSearch}
             onChange={(e) => setProductSearch(e.target.value)}
           />
-          {productSearch && !picked && (
-            <ul className="max-h-48 space-y-1 overflow-y-auto">
-              {filteredProducts.slice(0, 20).map((p) => {
+          {!picked && (
+            <ul className="max-h-60 space-y-1.5 overflow-y-auto">
+              {filteredProducts.slice(0, 25).map((p) => {
                 const { packQty, isPack, baseUnit, unitLabel } = orderUnitInfo(p);
                 const unitPrice = Number(suggestedPrice(p.id) || 0);
+                const stockQty = Number(liveStockMap[p.id] ?? p.available_stock ?? 0);
                 return (
                   <li key={p.id}>
                     <button
-                      className="flex w-full items-center gap-2 rounded-lg bg-white p-2 text-left text-sm shadow-sm dark:bg-gray-900"
+                      type="button"
+                      className="flex min-h-[48px] w-full items-center gap-2 rounded-lg bg-white p-2 text-left text-sm shadow-sm dark:bg-gray-900"
                       onClick={() => {
                         const sug = suggestedPrice(p.id);
                         setPicked(p.id);
@@ -286,13 +318,26 @@ export function NewOrderPage(): ReactElement {
                       ) : (
                         <div className="h-9 w-9 shrink-0 rounded bg-gray-100 dark:bg-gray-800" />
                       )}
-                      <span className="flex-1">{p.name}</span>
-                      <span className="text-right text-xs text-gray-500">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-gray-900 dark:text-gray-100">
+                          {p.name}
+                        </span>
+                        <span
+                          className={`block text-xs font-semibold ${
+                            stockQty > 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-red-700 dark:text-red-400'
+                          }`}
+                        >
+                          Qoldiq: {intQty(stockQty)} {unitLabel}
+                        </span>
+                      </span>
+                      <span className="text-right text-xs text-gray-600 dark:text-gray-300">
                         <span className="block font-medium text-gray-700 dark:text-gray-200">
                           {money(unitPrice)} / {unitLabel}
                         </span>
                         {isPack && (
-                          <span className="block text-[11px] text-gray-400">
+                          <span className="block text-[11px] text-gray-500 dark:text-gray-400">
                             1 {unitLabel} = {packQty} {baseUnit}
                           </span>
                         )}
@@ -310,6 +355,7 @@ export function NewOrderPage(): ReactElement {
             const { packQty, isPack, baseUnit, unitLabel } = orderUnitInfo(p);
             const unitPrice = Number(pickedPrice || suggestedPrice(picked));
             const lineTotal = qty * unitPrice;
+            const stockQty = Number(liveStockMap[p.id] ?? p.available_stock ?? 0);
 
             return (
               <div className="card-minimal space-y-4">
@@ -318,14 +364,23 @@ export function NewOrderPage(): ReactElement {
                     <div className="text-base font-semibold text-gray-900 dark:text-white">
                       {p.name}
                     </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-gray-600 dark:text-gray-300">
                       Birlik: <span className="font-medium">{unitLabel}</span>
-                      {isPack ? ` (${packQty} ${baseUnit})` : ''}
+                      {isPack ? ` (${packQty} ${baseUnit})` : ''} ·{' '}
+                      <span
+                        className={`font-semibold ${
+                          stockQty > 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-red-700 dark:text-red-400'
+                        }`}
+                      >
+                        Qoldiq: {intQty(stockQty)} {unitLabel}
+                      </span>
                     </div>
                   </div>
                   <button
                     type="button"
-                    className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800"
                     onClick={() => {
                       setPicked('');
                       setPickedPrice('');
@@ -420,9 +475,9 @@ export function NewOrderPage(): ReactElement {
                 <span>Aksiya bonusi (Buyurtmaga bepul qo'shiladi):</span>
               </div>
               <ul className="mt-2 space-y-1.5">
-                {bonuses.map((b, idx) => (
+                {bonuses.map((b) => (
                   <li
-                    key={idx}
+                    key={`${b.bonusProductId}-${b.triggeredByProductName}`}
                     className="flex items-center justify-between rounded-xl bg-white/90 p-2 text-xs font-semibold shadow-xs dark:bg-gray-800/90"
                   >
                     <div>

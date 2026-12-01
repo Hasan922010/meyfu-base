@@ -30,8 +30,12 @@ export function MobileOpeningStockPage(): ReactElement {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <Link to="/m" aria-label="Orqaga" className="text-gray-500">
-          <ArrowLeft size={20} />
+        <Link
+          to="/m"
+          aria-label="Orqaga"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+        >
+          <ArrowLeft size={20} aria-hidden />
         </Link>
         <h1 className="text-xl font-bold">Boshlang'ich qoldiq</h1>
       </div>

@@ -294,3 +294,32 @@ def test_scheduled_backup_task_failure_alert():
                 assert call_args["type"] == "backup.failed"
                 assert "Zaxira nusxa" in call_args["title"]
                 assert mock_broadcast.called
+
+
+def test_dump_postgres_sql_uses_clean_and_if_exists(tmp_path, monkeypatch):
+    """PostgreSQL SQL zaxira tiklashda to'qnashmasligi uchun --clean --if-exists ishlatadi."""
+    from apps.core.services import backup as backup_mod
+
+    captured: dict = {}
+
+    class DummyProc:
+        returncode = 0
+
+        def __init__(self, cmd, **_kwargs):
+            captured["cmd"] = cmd
+            self.stdout = io.BytesIO(b"-- pg_dump mock\nSELECT 1;\n")
+
+        def communicate(self):
+            return b"", b""
+
+    monkeypatch.setattr(backup_mod.shutil, "which", lambda _name: "/usr/bin/pg_dump")
+    monkeypatch.setattr(backup_mod.subprocess, "Popen", DummyProc)
+
+    out_path = tmp_path / "dump.sql.gz"
+    backup_mod._dump_postgres_sql(out_path)
+
+    cmd = captured["cmd"]
+    assert "--clean" in cmd
+    assert "--if-exists" in cmd
+    assert "--no-owner" in cmd
+    assert out_path.is_file()

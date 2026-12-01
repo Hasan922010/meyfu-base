@@ -25,6 +25,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -108,7 +109,9 @@ class UnitViewSet(BaseModelViewSet):
 
 
 class ProductViewSet(BaseModelViewSet):
-    queryset = Product.objects.select_related("category", "brand", "unit", "warehouse")
+    queryset = Product.objects.select_related(
+        "category", "brand", "unit", "warehouse", "bonus_product"
+    )
     serializer_class = ProductSerializer
     write_roles = _CATALOG_WRITE
     central_only_write = True  # katalog va narx — faqat markaz (filial o'qiydi)
@@ -199,6 +202,7 @@ class ProductViewSet(BaseModelViewSet):
         context["branch_price_map"] = branch_price_map(user_branch(self.request.user))
         return context
 
+    @transaction.atomic
     def perform_create(self, serializer: ProductSerializer) -> None:
         stock_warehouse = serializer.validated_data.pop("initial_stock_warehouse", None)
         stock_quantity = serializer.validated_data.pop("initial_stock_quantity", None)
@@ -633,7 +637,7 @@ class CatalogSyncView(APIView):
     `since` berilmasa — to'liq katalog. O'chirilganlar ham qaytadi (is_deleted).
     """
 
-    permission_classes = [RolePermission]
+    permission_classes = [IsAuthenticated, RolePermission]
 
     @extend_schema(
         summary="Katalog sinxronizatsiyasi (delta)",
@@ -664,10 +668,11 @@ class CatalogSyncView(APIView):
         from django.utils import timezone
 
         context = {"request": request, "branch_price_map": branch_price_map(branch)}
+        products_data = ProductLiteSerializer(qs, many=True, context=context).data
         return ok(
             {
                 "server_time": timezone.now().isoformat(),
-                "count": qs.count(),
-                "products": ProductLiteSerializer(qs, many=True, context=context).data,
+                "count": len(products_data),
+                "products": products_data,
             }
         )

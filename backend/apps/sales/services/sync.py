@@ -299,15 +299,23 @@ def _handle_order_create(payload: dict, client_uuid: str | None, user) -> dict[s
             id__in=[row["product"] for row in payload.get("items", [])]
         )
     }
-    lines = [
-        OrderLine(
-            product=products[str(row["product"])],
-            quantity=_dec(row["quantity"]),
-            price=_dec(row["price"]),
-            is_bonus=bool(row.get("is_bonus", False)),
+    lines = []
+    for row in payload.get("items", []):
+        product = products.get(str(row["product"]))
+        if product is None:
+            raise BusinessError(
+                message="Mahsulot topilmadi.",
+                code="NOT_FOUND",
+                details={"product": str(row["product"])},
+            )
+        lines.append(
+            OrderLine(
+                product=product,
+                quantity=_dec(row["quantity"]),
+                price=_dec(row["price"]),
+                is_bonus=bool(row.get("is_bonus", False)),
+            )
         )
-        for row in payload.get("items", [])
-    ]
     result = create_order(
         client=client,
         taken_by=user,

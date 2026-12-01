@@ -141,6 +141,7 @@ export function StaffPermissionsMatrix(): ReactElement {
             <input
               type="text"
               className="field pl-8 text-xs"
+              aria-label="Xodimni qidirish"
               placeholder="Xodimni qidirish..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}

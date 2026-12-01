@@ -1,5 +1,13 @@
 import { X } from 'lucide-react';
-import { useCallback, useState, type PropsWithChildren, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+  type ReactElement,
+} from 'react';
 
 import { ToastContext, type Toast, type ToastKind } from '@/shared/lib/toast';
 
@@ -12,21 +20,35 @@ const KIND_CLASS: Record<ToastKind, string> = {
 
 export function ToastProvider({ children }: PropsWithChildren): ReactElement {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   const push = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { ...t, id }]);
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      timersRef.current.delete(timer);
       setToasts((prev) => prev.filter((x) => x.id !== id));
     }, 6000);
+    timersRef.current.add(timer);
   }, []);
 
   const removeToast = (id: number) => {
     setToasts((prev) => prev.filter((x) => x.id !== id));
   };
 
+  // Stabil kontekst: yangi toast chiqqanda useEventStream WebSocket'i qayta ulanmasin
+  const value = useMemo(() => ({ push }), [push]);
+
   return (
-    <ToastContext.Provider value={{ push }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
         aria-live="polite"

@@ -274,6 +274,9 @@ class DebtPayment(BaseModel):
     date = models.DateField(_("sana"))
 
     client_uuid = models.UUIDField(unique=True, null=True, blank=True)
+    collection_id = models.UUIDField(
+        _("yig'im guruhi"), null=True, blank=True, db_index=True
+    )
     device_time = models.DateTimeField(null=True, blank=True)
     note = models.CharField(_("izoh"), max_length=255, blank=True)
 

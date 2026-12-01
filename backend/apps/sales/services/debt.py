@@ -1,12 +1,13 @@
 """Qarz undirish — service layer (CLAUDE.md 6, 4.2 offline)."""
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -30,6 +31,7 @@ class DebtPaymentResult:
     payment: DebtPayment
     created: bool = True
     duplicate: bool = False
+    total_amount: Decimal | None = None
 
 
 @transaction.atomic
@@ -41,6 +43,7 @@ def collect_debt_payment(
     payment_type: str = PaymentType.CASH,
     date=None,
     client_uuid: str | None = None,
+    collection_id: uuid.UUID | str | None = None,
     device_time=None,
     note: str = "",
     strict: bool = True,
@@ -50,7 +53,10 @@ def collect_debt_payment(
     if client_uuid:
         existing = DebtPayment.objects.filter(client_uuid=client_uuid).first()
         if existing:
-            return DebtPaymentResult(payment=existing, created=False, duplicate=True)
+            return DebtPaymentResult(
+                payment=existing, created=False, duplicate=True,
+                total_amount=_collection_total(existing),
+            )
 
     from apps.dayclose.services.lock import resolve_operation_date
 
@@ -103,7 +109,9 @@ def collect_debt_payment(
     payment = DebtPayment.objects.create(
         debt=debt, amount=amount, payment_type=payment_type,
         collected_by=collected_by, date=date,
-        client_uuid=client_uuid or None, device_time=device_time, note=note,
+        client_uuid=client_uuid or None,
+        collection_id=collection_id or None,
+        device_time=device_time, note=note,
         created_by=collected_by,
     )
 
@@ -126,7 +134,17 @@ def collect_debt_payment(
             user=collected_by,
         )
 
-    return DebtPaymentResult(payment=payment, created=True)
+    return DebtPaymentResult(payment=payment, created=True, total_amount=amount)
+
+
+def _collection_total(payment: DebtPayment) -> Decimal:
+    if not payment.collection_id:
+        return payment.amount
+    return (
+        DebtPayment.objects.filter(collection_id=payment.collection_id, is_deleted=False)
+        .aggregate(s=Sum("amount"))["s"]
+        or payment.amount
+    )
 
 
 @transaction.atomic
@@ -146,7 +164,10 @@ def collect_client_debt_payment(
     if client_uuid:
         existing = DebtPayment.objects.filter(client_uuid=client_uuid).first()
         if existing:
-            return DebtPaymentResult(payment=existing, created=False, duplicate=True)
+            return DebtPaymentResult(
+                payment=existing, created=False, duplicate=True,
+                total_amount=_collection_total(existing),
+            )
 
     open_debts = list(
         Debt.objects.select_for_update()
@@ -180,7 +201,9 @@ def collect_client_debt_payment(
         amount = total_remaining
 
     left = amount
+    group_id = uuid.uuid4()
     first_result: DebtPaymentResult | None = None
+    paid_total = _ZERO
     for idx, debt in enumerate(open_debts):
         if left <= _ZERO:
             break
@@ -192,15 +215,22 @@ def collect_client_debt_payment(
             payment_type=payment_type,
             date=date,
             client_uuid=client_uuid if idx == 0 else None,
+            collection_id=group_id,
             device_time=device_time,
             note=note,
             strict=strict,
         )
         if first_result is None:
             first_result = res
+        paid_total += res.payment.amount
         left -= part
     assert first_result is not None
-    return first_result
+    return DebtPaymentResult(
+        payment=first_result.payment,
+        created=first_result.created,
+        duplicate=first_result.duplicate,
+        total_amount=paid_total,
+    )
 
 
 @transaction.atomic
@@ -256,25 +286,46 @@ def cancel_debt_payment(payment: DebtPayment, *, user, reason: str = "") -> Debt
             code="CANCEL_WINDOW_EXPIRED",
         )
 
-    debt = Debt.objects.select_for_update().get(pk=payment.debt_id)
-    Client.objects.select_for_update().get(pk=debt.client_id)
-
-    if payment.payment_type == PaymentType.CASH:
-        reverse_reference(
-            distributor=payment.collected_by,
-            reference_type="debt_payment",
-            reference_id=str(payment.id),
-            user=user,
-            note=(
-                f"Qarz to'lovi bekor qilindi ({debt.client.name}): {reason}"
-                if reason
-                else f"Qarz to'lovi bekor qilindi ({debt.client.name})"
-            ),
+    if payment.collection_id:
+        siblings = list(
+            DebtPayment.all_objects.select_for_update()
+            .select_related("debt", "debt__client", "collected_by")
+            .filter(collection_id=payment.collection_id, is_deleted=False)
+            .order_by("created_at", "pk")
         )
+    else:
+        siblings = [payment]
 
-    payment.is_deleted = True
-    payment.save(update_fields=["is_deleted", "updated_at"])
-    recalc_debt_and_client(debt)
+    debt_ids = sorted({s.debt_id for s in siblings})
+    debts = {
+        d.pk: d
+        for d in Debt.objects.select_for_update().filter(pk__in=debt_ids).order_by("pk")
+    }
+    first_debt = debts[payment.debt_id]
+    Client.objects.select_for_update().get(pk=first_debt.client_id)
+
+    total_cancelled = _ZERO
+    for s in siblings:
+        d = debts[s.debt_id]
+        if s.payment_type == PaymentType.CASH:
+            reverse_reference(
+                distributor=s.collected_by,
+                reference_type="debt_payment",
+                reference_id=str(s.id),
+                user=user,
+                note=(
+                    f"Qarz to'lovi bekor qilindi ({d.client.name}): {reason}"
+                    if reason
+                    else f"Qarz to'lovi bekor qilindi ({d.client.name})"
+                ),
+            )
+        s.is_deleted = True
+        s.save(update_fields=["is_deleted", "updated_at"])
+        total_cancelled += s.amount
+
+    for d_id in debt_ids:
+        recalc_debt_and_client(debts[d_id])
+    payment.refresh_from_db()
 
     AuditLog.objects.create(
         user=user,
@@ -282,9 +333,10 @@ def cancel_debt_payment(payment: DebtPayment, *, user, reason: str = "") -> Debt
         model_name="DebtPayment",
         object_id=str(payment.id),
         changes={
-            "amount": str(payment.amount),
-            "client": str(debt.client_id),
-            "debt": str(debt.id),
+            "amount": str(total_cancelled),
+            "client": str(first_debt.client_id),
+            "debt": str(first_debt.id),
+            "payment_ids": [str(s.id) for s in siblings],
             "reason": reason,
         },
     )

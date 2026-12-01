@@ -10,10 +10,10 @@ export default {
           DEFAULT: '#4f46e5', // indigo
           fg: '#ffffff',
         },
-        success: '#16a34a', // kirim / muvaffaqiyat — yashil
-        expense: '#ea580c', // xarajat — to'q sariq
+        success: '#166534', // kirim / muvaffaqiyat — yashil (WCAG AA >=4.5:1)
+        expense: '#c2410c', // xarajat — to'q sariq (WCAG AA >=4.5:1)
         danger: '#dc2626', // xato / qarz — qizil
-        pending: '#ca8a04', // kutilmoqda — sariq
+        pending: '#92400e', // kutilmoqda — to'q sariq/amber (WCAG AA >=4.5:1)
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

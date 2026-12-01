@@ -196,6 +196,7 @@ function QueryTab({ range }: { range: Range }): ReactElement {
         <div className="flex flex-wrap gap-2">
           <select
             className="field max-w-[180px]"
+            aria-label="Hisobot o‘lchovi"
             value={dimension}
             onChange={(e) => setDimension(e.target.value as ReportDimension)}
           >
@@ -207,6 +208,7 @@ function QueryTab({ range }: { range: Range }): ReactElement {
           </select>
           <select
             className="field max-w-[200px]"
+            aria-label="Tarqatuvchi bo‘yicha filtr"
             value={distributor}
             onChange={(e) => setDistributor(e.target.value)}
           >
@@ -219,6 +221,7 @@ function QueryTab({ range }: { range: Range }): ReactElement {
           </select>
           <select
             className="field max-w-[160px]"
+            aria-label="To‘lov turi bo‘yicha filtr"
             value={paymentType}
             onChange={(e) => setPaymentType(e.target.value)}
           >
@@ -263,9 +266,9 @@ function QueryTab({ range }: { range: Range }): ReactElement {
               </tr>
             </thead>
             <tbody>
-              {query.data?.rows.map((r, i) => (
+              {query.data?.rows.map((r) => (
                 <tr
-                  key={i}
+                  key={String(r[keyName] ?? 'empty')}
                   className="border-b border-gray-100 last:border-0 dark:border-gray-800"
                 >
                   <td className="p-3">{cellLabel(keyName, r[keyName])}</td>
@@ -374,9 +377,9 @@ function AbcTab({ range }: { range: Range }): ReactElement {
                   </tr>
                 </thead>
                 <tbody>
-                  {query.data.rows.map((r, i) => (
+                  {query.data.rows.map((r) => (
                     <tr
-                      key={i}
+                      key={String(r[keyName] ?? 'empty')}
                       className="border-b border-gray-100 last:border-0 dark:border-gray-800"
                     >
                       <td className="p-3">{cellLabel(keyName, r[keyName])}</td>

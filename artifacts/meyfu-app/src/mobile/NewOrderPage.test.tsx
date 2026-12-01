@@ -42,6 +42,7 @@ describe('NewOrderPage — Qadoq va Dona hisob-kitobi', () => {
       min_price: '0',
       pack_quantity: '12',
       package_type: 'karopka',
+      available_stock: '37',
       is_active: true,
       image_thumb: null,
     });
@@ -64,9 +65,11 @@ describe('NewOrderPage — Qadoq va Dona hisob-kitobi', () => {
     fireEvent.change(searchInput, { target: { value: 'Bio' } });
 
     const productBtn = await screen.findByRole('button', { name: /Bio Kukun 3kg/ });
+    expect(productBtn).toHaveTextContent(/Qoldiq: 37 karopka/);
     expect(productBtn).toHaveTextContent(/240 000 so'm \/ karopka/);
     expect(productBtn).toHaveTextContent(/1 karopka = 12 dona/);
     fireEvent.click(productBtn);
+    expect(screen.getByText(/Qoldiq: 37 karopka/)).toBeInTheDocument();
 
     // 3. Qadoq/dona almashtirish tugmalari chiqmaydi
     expect(screen.queryByRole('button', { name: 'Dona (dona)' })).not.toBeInTheDocument();

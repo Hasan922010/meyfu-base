@@ -20,8 +20,8 @@ export function LanguageSwitch({ compact = false }: { compact?: boolean }): Reac
             type="button"
             onClick={() => void i18n.changeLanguage(l.code)}
             aria-pressed={i18n.language === l.code}
-            className={`rounded-md px-2 py-1 ${
-              i18n.language === l.code ? 'bg-brand/10 font-semibold text-brand' : 'text-gray-500'
+            className={`inline-flex min-h-[44px] items-center rounded-md px-3 ${
+              i18n.language === l.code ? 'bg-brand/10 font-semibold text-brand' : 'text-gray-600 dark:text-gray-300'
             }`}
           >
             {l.label}

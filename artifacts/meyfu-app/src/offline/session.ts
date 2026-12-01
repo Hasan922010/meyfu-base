@@ -18,6 +18,7 @@ async function clearReferenceTables(): Promise<void> {
     db.clients.clear(),
     db.van_stock.clear(),
     db.orders.clear(),
+    db.debts.clear(),
   ]);
 }
 
@@ -29,7 +30,7 @@ export async function bindLocalSession(userId: string): Promise<void> {
   const previous = await getMeta(OWNER_KEY);
   await db.transaction(
     'rw',
-    [db.outbox, db.meta, db.products, db.clients, db.van_stock, db.orders],
+    [db.outbox, db.meta, db.products, db.clients, db.van_stock, db.orders, db.debts],
     async () => {
       await db.outbox
         .filter((op) => !op.owner_id)

@@ -80,7 +80,7 @@ export function MobileHomePage(): ReactElement {
         <div className="grid grid-cols-3 gap-2 rounded-2xl bg-white p-3.5 text-center shadow-xs border border-gray-100 dark:border-gray-800 dark:bg-gray-900">
           <div>
             <div className="text-[11px] font-medium text-gray-500">Bugungi savdo</div>
-            <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+            <div className="text-base font-extrabold text-emerald-700 dark:text-emerald-400">
               {money(today.data.sold_amount ?? '0')}
             </div>
           </div>
@@ -124,7 +124,7 @@ export function MobileHomePage(): ReactElement {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Link
           to="/m/sale"
-          className="btn min-h-[58px] flex items-center justify-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-lg rounded-2xl shadow-md shadow-emerald-600/20 active:scale-[0.98] transition"
+          className="btn min-h-[58px] flex items-center justify-center gap-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-lg rounded-2xl shadow-md shadow-emerald-700/20 active:scale-[0.98] transition"
         >
           <Banknote size={26} aria-hidden />
           <span>+ Yangi Sotuv Qilish</span>
@@ -133,8 +133,8 @@ export function MobileHomePage(): ReactElement {
           to="/m/close"
           className={`btn min-h-[54px] flex items-center justify-center gap-2.5 rounded-2xl font-bold text-base border-2 transition active:scale-[0.98] ${
             today.data?.submitted
-              ? 'border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-800 dark:bg-gray-800 dark:text-gray-400'
-              : 'border-pending/40 bg-pending/5 text-pending hover:bg-pending/10'
+              ? 'border-gray-200 bg-gray-100 text-gray-600 dark:border-gray-800 dark:bg-gray-800 dark:text-gray-300'
+              : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200'
           }`}
         >
           <CalendarCheck size={20} aria-hidden />
@@ -144,7 +144,7 @@ export function MobileHomePage(): ReactElement {
 
       {/* 6. "4 ta Asosiy Tezkor Harakat" (2x2 rangli ergonomik kartochkalar) */}
       <div className="space-y-2">
-        <span className="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">
+        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-1">
           Asosiy bo'limlar
         </span>
         <div className="grid grid-cols-2 gap-3">
@@ -153,14 +153,14 @@ export function MobileHomePage(): ReactElement {
             className="flex flex-col justify-between rounded-2xl bg-blue-50/70 p-4 border border-blue-100 hover:border-blue-200 dark:bg-blue-950/20 dark:border-blue-900/30 active:scale-[0.98] transition"
           >
             <div className="flex items-center justify-between">
-              <ClipboardList size={24} className="text-blue-600 dark:text-blue-400" />
-              <span className="text-sm text-blue-500 font-bold">→</span>
+              <ClipboardList size={24} className="text-blue-700 dark:text-blue-400" aria-hidden />
+              <span className="text-sm text-blue-700 font-bold" aria-hidden>→</span>
             </div>
             <div className="mt-3">
               <span className="block font-black text-base text-blue-950 dark:text-blue-100">
                 Buyurtmalar
               </span>
-              <span className="block text-xs font-medium text-blue-700/80 dark:text-blue-300/80">
+              <span className="block text-xs font-medium text-blue-800 dark:text-blue-200">
                 Yetkazish ro‘yxati
               </span>
             </div>
@@ -171,14 +171,14 @@ export function MobileHomePage(): ReactElement {
             className="flex flex-col justify-between rounded-2xl bg-emerald-50/70 p-4 border border-emerald-100 hover:border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900/30 active:scale-[0.98] transition"
           >
             <div className="flex items-center justify-between">
-              <Truck size={24} className="text-emerald-600 dark:text-emerald-400" />
-              <span className="text-sm text-emerald-500 font-bold">→</span>
+              <Truck size={24} className="text-emerald-700 dark:text-emerald-400" aria-hidden />
+              <span className="text-sm text-emerald-700 font-bold" aria-hidden>→</span>
             </div>
             <div className="mt-3">
               <span className="block font-black text-base text-emerald-950 dark:text-emerald-100">
                 Mashina Qoldig‘i
               </span>
-              <span className="block text-xs font-medium text-emerald-700/80 dark:text-emerald-300/80">
+              <span className="block text-xs font-medium text-emerald-800 dark:text-emerald-200">
                 Hozir bor tovarlar
               </span>
             </div>
@@ -189,14 +189,14 @@ export function MobileHomePage(): ReactElement {
             className="flex flex-col justify-between rounded-2xl bg-purple-50/70 p-4 border border-purple-100 hover:border-purple-200 dark:bg-purple-950/20 dark:border-purple-900/30 active:scale-[0.98] transition"
           >
             <div className="flex items-center justify-between">
-              <Receipt size={24} className="text-purple-600 dark:text-purple-400" />
-              <span className="text-sm text-purple-500 font-bold">→</span>
+              <Receipt size={24} className="text-purple-700 dark:text-purple-400" aria-hidden />
+              <span className="text-sm text-purple-700 font-bold" aria-hidden>→</span>
             </div>
             <div className="mt-3">
               <span className="block font-black text-base text-purple-950 dark:text-purple-100">
                 Xarajat Yozish
               </span>
-              <span className="block text-xs font-medium text-purple-700/80 dark:text-purple-300/80">
+              <span className="block text-xs font-medium text-purple-800 dark:text-purple-200">
                 Yoqilg‘i, tushlik va h.k.
               </span>
             </div>
@@ -207,14 +207,14 @@ export function MobileHomePage(): ReactElement {
             className="flex flex-col justify-between rounded-2xl bg-amber-50/70 p-4 border border-amber-100 hover:border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/30 active:scale-[0.98] transition"
           >
             <div className="flex items-center justify-between">
-              <Users size={24} className="text-amber-600 dark:text-amber-400" />
-              <span className="text-sm text-amber-500 font-bold">→</span>
+              <Users size={24} className="text-amber-700 dark:text-amber-400" aria-hidden />
+              <span className="text-sm text-amber-700 font-bold" aria-hidden>→</span>
             </div>
             <div className="mt-3">
               <span className="block font-black text-base text-amber-950 dark:text-amber-100">
                 Barcha Mijozlar
               </span>
-              <span className="block text-xs font-medium text-amber-700/80 dark:text-amber-300/80">
+              <span className="block text-xs font-medium text-amber-800 dark:text-amber-200">
                 {myDebts.data ? `Qarz: ${money(totalMyClientsDebt)}` : 'Qarzlar, avans, tashrif'}
               </span>
             </div>
@@ -224,7 +224,7 @@ export function MobileHomePage(): ReactElement {
 
       {/* 7. Qo'shimcha Xizmatlar (Yilni 4 talik qator) */}
       <div className="space-y-2">
-        <span className="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">
+        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-1">
           Xizmatlar
         </span>
         <div className="grid grid-cols-4 gap-2.5">
@@ -262,10 +262,10 @@ export function MobileHomePage(): ReactElement {
       {/* 8. Mening Marshrutlarim */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">
+          <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
             Mening marshrutlarim
           </span>
-          <Link to="/m/clients" className="text-xs font-semibold text-brand hover:underline">
+          <Link to="/m/clients" className="inline-flex min-h-[44px] items-center text-xs font-semibold text-brand hover:underline">
             Barcha mijozlar →
           </Link>
         </div>
