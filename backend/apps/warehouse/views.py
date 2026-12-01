@@ -249,7 +249,17 @@ class StockViewSet(_OwnWarehouseMixin, BaseReadOnlyViewSet):
                 code="WAREHOUSE_STOCK_FORBIDDEN",
                 status_code=403,
             )
-        return self.scope_to_own(super().get_queryset())
+        qs = (
+            super()
+            .get_queryset()
+            .filter(
+                Q(warehouse__is_branch=True)
+                | Q(product__warehouse__isnull=True)
+                | Q(product__warehouse_id=F("warehouse_id"))
+            )
+            .exclude(quantity=0, reserved_quantity=0)
+        )
+        return self.scope_to_own(qs)
 
     def check_opening_not_locked(self, warehouse: Warehouse) -> None:
         if warehouse.is_opening_locked:

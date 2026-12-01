@@ -40,6 +40,7 @@ from apps.reports.export import _safe_cell, rows_to_xlsx
 from apps.users.constants import Role
 from apps.warehouse.constants import MovementType
 from apps.warehouse.services import apply_movement
+from apps.warehouse.services.stock import sync_product_warehouse_stock
 
 from .filters import ProductFilter
 from .models import (
@@ -215,10 +216,17 @@ class ProductViewSet(BaseModelViewSet):
     @transaction.atomic
     def perform_update(self, serializer: ProductSerializer) -> None:
         # CLAUDE.md 5.3 / 6: narx o'zgarishi — AuditLog + ProductPrice tarixi (BE-104)
+        old_warehouse_id = serializer.instance.warehouse_id
         changes = diff_fields(
             serializer.instance, Product.PRICE_FIELDS, serializer.validated_data
         )
         product = serializer.save()
+        if product.warehouse_id and product.warehouse_id != old_warehouse_id:
+            sync_product_warehouse_stock(
+                product=product,
+                target_warehouse=product.warehouse,
+                user=self.request.user,
+            )
         if not changes:
             return
         ProductPrice.objects.create(
@@ -344,10 +352,16 @@ class ProductViewSet(BaseModelViewSet):
         serializer.is_valid(raise_exception=True)
         ids = serializer.validated_data["ids"]
         warehouse = serializer.validated_data["warehouse"]
+        products = list(Product.objects.filter(id__in=ids))
         updated = Product.objects.filter(id__in=ids).update(
             warehouse=warehouse,
             updated_at=timezone.now(),
         )
+        if warehouse is not None:
+            for p in products:
+                sync_product_warehouse_stock(
+                    product=p, target_warehouse=warehouse, user=request.user
+                )
         write_audit(
             request,
             "product.assign_warehouse",
@@ -457,7 +471,13 @@ class ProductViewSet(BaseModelViewSet):
         product = self.get_object()
         rows = list(
             scope_queryset(
-                product.stocks.select_related("warehouse").all(),
+                product.stocks.select_related("warehouse")
+                .filter(
+                    Q(warehouse__is_branch=True)
+                    | Q(product__warehouse__isnull=True)
+                    | Q(product__warehouse_id=F("warehouse_id"))
+                )
+                .exclude(quantity=0, reserved_quantity=0),
                 request.user,
                 "warehouse",
             )

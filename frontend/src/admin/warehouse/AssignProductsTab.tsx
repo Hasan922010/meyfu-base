@@ -64,6 +64,7 @@ export function AssignProductsTab(): ReactElement {
     onSuccess: (res) => {
       setSelectedIds(new Set());
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
       toast.push({
         kind: 'success',
         title: res.warehouse_name

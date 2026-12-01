@@ -248,6 +248,10 @@
     - **Admin va Mobil Admin (`DebtsPage.tsx`, `MobileAdminDebts.tsx`, `finance2.ts`):** «Xodim mijozlari» filtri va shu filtrga mos jami qarzdorlik kartochkalari qo'shildi (`DebtsPage.test.tsx`).
     - **Mobil Profil va Guruhlab Yozish (`MyClientsPage.tsx`, `MobileHomePage.tsx`, `OrderTakerHomePage.tsx`, `AmountInput.tsx`):** `MyClientsPage` da «Mijozlarimdan jami qarzdorlik» kartochkasi va bosh sahifalarda qarzdorlik ko'rsatkichi qo'shildi; `AmountInput` da `1000000 -> 1 000 000` guruhlash paytida kursor pozitsiyasi saqlanadigan qilindi (`AmountInput.test.tsx`, `MyClientsPage.test.tsx`).
 
+36. **Mahsulot Omborini O'zgartirganda Avvalgi Ombor Qoldig'ini Avtomatik Ko'chirish va Yashirish:**
+    - `warehouse/services/stock.py` (`sync_product_warehouse_stock`): mahsulot boshqa omborga biriktirilganda (`assign-warehouse` yoki `ProductForm` tahriri) avvalgi filial bo'lmagan ombor(lar)dagi mavjud qoldiq `MovementType.TRANSFER` orqali yangi omborga o'tkaziladi (jurnal butunligi saqlanadi).
+    - `warehouse/views.py` (`StockViewSet`), `catalog/views.py` (`ProductViewSet.stock`) va `warehouse/services/opening.py` (`_stock_products`): boshqa omborga biriktirilgan mahsulotlar hamda 0 qoldiqli/bandsiz qatorlar avvalgi ombor qoldig'i, xulosa (`summary`), kam qoldiq va boshlang'ich qoldiq ro'yxatlarida ko'rinmaydigan qilindi; `AssignProductsTab.tsx` va `ProductForm.tsx` `['stock']` keshini invalidatsiya qiladi (`test_reassign_product_warehouse_moves_stock_and_hides_from_old_warehouse`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)

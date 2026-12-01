@@ -153,6 +153,7 @@ function ProductFormFields({
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
       toast.push({ kind: 'success', title: 'Mahsulot saqlandi' });
       onDone();
     },

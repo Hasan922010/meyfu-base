@@ -21,9 +21,12 @@ DEFAULT_NOTE = "Boshlang'ich qoldiq (ro'yxat)"
 def _stock_products(warehouse: Warehouse) -> QuerySet[Product]:
     """Faol tovarlar + qoldig'i bor nofaollar (ularni ham tuzatish mumkin bo'lsin)."""
     with_stock = Stock.objects.filter(warehouse=warehouse).exclude(quantity=_ZERO)
-    return Product.objects.filter(
+    qs = Product.objects.filter(
         Q(is_active=True) | Q(id__in=with_stock.values("product_id"))
-    ).order_by("name", "pk")
+    )
+    if not warehouse.is_branch:
+        qs = qs.filter(Q(warehouse__isnull=True) | Q(warehouse=warehouse))
+    return qs.order_by("name", "pk")
 
 
 def stock_opening_sheet(warehouse: Warehouse) -> list[dict]:

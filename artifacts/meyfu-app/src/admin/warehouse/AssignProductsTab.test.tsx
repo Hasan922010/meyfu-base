@@ -32,7 +32,7 @@ const page = <T,>(results: T[]) => ({
   page_size: 50,
 });
 
-function renderTab() {
+function renderTab(): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
@@ -41,6 +41,7 @@ function renderTab() {
       </ToastContext.Provider>
     </QueryClientProvider>,
   );
+  return qc;
 }
 
 describe('AssignProductsTab', () => {
@@ -78,7 +79,8 @@ describe('AssignProductsTab', () => {
   });
 
   it('mahsulotni tanlab omborga biriktiradi va unassigned filtrini ishlatadi', async () => {
-    renderTab();
+    const qc = renderTab();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
 
     expect(await screen.findByText('Olma sharbati')).toBeInTheDocument();
 
@@ -107,5 +109,6 @@ describe('AssignProductsTab', () => {
         kind: 'success',
       }),
     );
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['stock'] });
   });
 });

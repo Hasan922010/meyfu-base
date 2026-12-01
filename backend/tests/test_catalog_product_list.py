@@ -211,3 +211,74 @@ def test_product_warehouse_assignment_and_filtering(manager_api, catalog, wareho
 
     p1.refresh_from_db()
     assert p1.warehouse_id == wh1.id
+
+
+@pytest.mark.django_db
+def test_reassign_product_warehouse_moves_stock_and_hides_from_old_warehouse(
+    manager_api, catalog, warehouse
+):
+    """Mahsulot boshqa omborga ajratilgandan so'ng avvalgi omborda nomi ham qoldig'i ham ko'rinmasin."""
+    from decimal import Decimal
+
+    from apps.catalog.models import Product
+    from apps.core.services.integrity import run_integrity_check
+    from apps.warehouse.constants import MovementType
+    from apps.warehouse.models import Warehouse
+    from apps.warehouse.services.stock import apply_movement
+
+    wh1 = warehouse["warehouse"]
+    wh2 = Warehouse.objects.create(name="Yangi Sklad", address="Chilonzor")
+    prod = Product.objects.create(
+        name="Yog' 1L",
+        sku="OIL-1L",
+        category=catalog["category"],
+        unit=catalog["unit"],
+        cost_price="18000",
+        retail_price="22000",
+        warehouse=wh1,
+    )
+    apply_movement(
+        warehouse=wh1,
+        product=prod,
+        quantity=Decimal("35"),
+        movement_type=MovementType.IN_PURCHASE,
+    )
+
+    # Ajratishdan oldin wh1 da bor
+    before_wh1 = manager_api.get(f"/api/v1/stock/?warehouse={wh1.id}").data["data"]["results"]
+    assert any(str(r["product"]) == str(prod.id) for r in before_wh1)
+
+    # wh2 ga o'tkazamiz
+    res = manager_api.post(
+        "/api/v1/products/assign-warehouse/",
+        {"ids": [str(prod.id)], "warehouse": str(wh2.id)},
+        format="json",
+    )
+    assert res.status_code == 200
+
+    # Avvalgi skladda (wh1) nomi ham, qoldig'i ham ko'rinmasligi kerak
+    after_wh1 = manager_api.get(f"/api/v1/stock/?warehouse={wh1.id}").data["data"]["results"]
+    assert not any(str(r["product"]) == str(prod.id) for r in after_wh1)
+
+    # Yangi skladda (wh2) 35 qoldiq bilan ko'rinishi kerak
+    after_wh2 = manager_api.get(f"/api/v1/stock/?warehouse={wh2.id}").data["data"]["results"]
+    assert [
+        (str(r["product"]), Decimal(r["quantity"]))
+        for r in after_wh2
+        if str(r["product"]) == str(prod.id)
+    ] == [(str(prod.id), Decimal("35.000"))]
+
+    # Summary'da wh1 0, wh2 da 35 bo'lishi kerak
+    summary = manager_api.get("/api/v1/stock/summary/").data["data"]
+    assert str(wh1.id) not in {w["warehouse"] for w in summary["warehouses"]}
+    wh2_row = next(w for w in summary["warehouses"] if w["warehouse"] == str(wh2.id))
+    assert Decimal(wh2_row["total_quantity"]) == Decimal("35.000")
+
+    # Opening-sheet ham wh1 da mahsulotni chiqarmasligi kerak
+    sheet_wh1 = manager_api.get(f"/api/v1/stock/opening-sheet/?warehouse={wh1.id}").data["data"]
+    assert not any(r["id"] == str(prod.id) for r in sheet_wh1)
+
+    # Jurnal butunligi buzilmagan
+    integrity = run_integrity_check()
+    assert integrity["ok"] is True, integrity["mismatches"]
+

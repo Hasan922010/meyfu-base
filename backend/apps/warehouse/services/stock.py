@@ -128,6 +128,33 @@ def transfer(
 
 
 @transaction.atomic
+def sync_product_warehouse_stock(
+    *, product: Product, target_warehouse: Warehouse | None, user=None
+) -> None:
+    """Mahsulot ombori o'zgarganda avvalgi (filial bo'lmagan) ombordagi erkin qoldiqni ko'chiradi."""
+    if target_warehouse is None:
+        return
+    stocks = (
+        Stock.objects.select_for_update()
+        .select_related("warehouse")
+        .filter(product=product, warehouse__is_branch=False)
+        .exclude(warehouse=target_warehouse)
+        .order_by("warehouse_id")
+    )
+    for st in stocks:
+        avail = st.available_quantity
+        if avail > _ZERO:
+            transfer(
+                product=product,
+                quantity=avail,
+                source=st.warehouse,
+                target=target_warehouse,
+                user=user,
+                note="Mahsulot ombor bo'yicha ajratildi",
+            )
+
+
+@transaction.atomic
 def reserve_stock(
     *, warehouse: Warehouse, product: Product, quantity: Decimal
 ) -> Stock:
