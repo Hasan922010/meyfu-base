@@ -663,11 +663,18 @@ class LoadingViewSet(_OwnWarehouseMixin, BaseModelViewSet):
 
     def get_queryset(self) -> QuerySet[Loading]:
         qs = Loading.objects.select_related("distributor", "warehouse").prefetch_related(
-            "items__product__unit"
+            "items__product__unit", "items__warehouse"
         )
         if _is_distributor(self.request.user):
             return qs.filter(distributor=self.request.user)
-        return self.scope_to_own(qs)
+        own = _own_warehouse_id(self.request.user)
+        if own:
+            return qs.filter(Q(warehouse=own) | Q(items__warehouse=own)).distinct()
+        return qs
+
+    def _check_item_warehouses(self, serializer) -> None:
+        for row in serializer.validated_data.get("items") or []:
+            self.check_own_warehouse(row.get("warehouse"))
 
     def perform_create(self, serializer) -> None:
         # Filial rahbari faqat o'z filiali tarqatuvchisiga yuklama beradi
@@ -675,6 +682,7 @@ class LoadingViewSet(_OwnWarehouseMixin, BaseModelViewSet):
         ensure_same_branch(
             self.request.user, branch.pk if branch else None, "distributor"
         )
+        self._check_item_warehouses(serializer)
         super().perform_create(serializer)
 
     def perform_update(self, serializer) -> None:
@@ -684,6 +692,7 @@ class LoadingViewSet(_OwnWarehouseMixin, BaseModelViewSet):
         ensure_same_branch(
             self.request.user, branch.pk if branch else None, "distributor"
         )
+        self._check_item_warehouses(serializer)
         super().perform_update(serializer)
 
     @extend_schema(summary="Yuklamani tarqatuvchiga yuborish (qoldiq band qilinadi)",

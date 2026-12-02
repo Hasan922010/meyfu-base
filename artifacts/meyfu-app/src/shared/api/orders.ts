@@ -90,9 +90,17 @@ export interface OrderFulfillInput {
   client_uuid?: string;
 }
 
+export interface BuildLoadingAllocationInput {
+  product: string;
+  warehouse: string;
+  quantity: string;
+}
+
 export interface BuildLoadingInput {
   distributor: string;
-  warehouse: string;
+  warehouse?: string;
+  warehouses?: string[];
+  allocations?: BuildLoadingAllocationInput[];
   order_ids: string[];
   date?: string;
 }

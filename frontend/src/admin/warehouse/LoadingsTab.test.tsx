@@ -128,4 +128,51 @@ describe('LoadingsTab — qoralama va yuborilgan yuklama amallari', () => {
     await waitFor(() => expect(screen.getByLabelText('Tarqatuvchi *')).toHaveValue('d1'));
     await waitFor(() => expect(screen.getByLabelText('Ombor *')).toHaveValue('w1'));
   });
+
+  it('bir nechta omborni tanlab qatorma-qator ombordan chiqim qila oladi', async () => {
+    warehouseApi.warehouses.mockResolvedValue(
+      page([
+        { id: 'w1', name: 'Markaziy ombor' },
+        { id: 'w2', name: 'Ombor 2' },
+      ]),
+    );
+    warehouseApi.stock.mockResolvedValue(
+      page([
+        { warehouse: 'w1', product: 'p1', available_quantity: '10.000' },
+        { warehouse: 'w2', product: 'p1', available_quantity: '25.000' },
+      ]),
+    );
+    warehouseApi.createLoading.mockResolvedValue(DRAFT);
+
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yuklama' }));
+
+    await screen.findByRole('option', { name: 'Ombor 2' });
+    fireEvent.change(screen.getByLabelText('Ombor *'), { target: { value: 'w1' } });
+    fireEvent.click(await screen.findByRole('button', { name: '+ Ombor 2' }));
+
+    const search = screen.getByPlaceholderText(/Mahsulot qidirish/);
+    fireEvent.change(search, { target: { value: 'Bio' } });
+    fireEvent.click(await screen.findByText('Bio kukun 3kg'));
+
+    const rowWh = await screen.findByLabelText('Bio kukun 3kg — ombor');
+    expect(rowWh).toHaveValue('w2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Qoralama saqlash' }));
+    await waitFor(() =>
+      expect(warehouseApi.createLoading).toHaveBeenCalledWith(
+        expect.objectContaining({
+          distributor: 'd1',
+          warehouse: 'w1',
+          items: [
+            expect.objectContaining({
+              product: 'p1',
+              warehouse: 'w2',
+              quantity: '1',
+            }),
+          ],
+        }),
+      ),
+    );
+  });
 });

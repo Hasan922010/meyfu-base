@@ -107,8 +107,25 @@ class OrderFulfillSerializer(serializers.Serializer):
     device_time = serializers.DateTimeField(required=False, allow_null=True)
 
 
+class LoadingAllocationSerializer(serializers.Serializer):
+    product = serializers.UUIDField()
+    warehouse = serializers.UUIDField()
+    quantity = serializers.DecimalField(**_QTY, min_value=Decimal("0.001"))
+
+
 class LoadingFromOrdersSerializer(serializers.Serializer):
     distributor = serializers.UUIDField()
-    warehouse = serializers.UUIDField()
+    warehouse = serializers.UUIDField(required=False, allow_null=True)
+    warehouses = serializers.ListField(
+        child=serializers.UUIDField(), required=False, allow_empty=False
+    )
+    allocations = LoadingAllocationSerializer(many=True, required=False)
     order_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
     date = serializers.DateField(required=False)
+
+    def validate(self, attrs: dict) -> dict:
+        if not attrs.get("warehouse") and not attrs.get("warehouses") and not attrs.get("allocations"):
+            raise serializers.ValidationError(
+                {"warehouses": "Kamida bitta ombor tanlang."}
+            )
+        return attrs

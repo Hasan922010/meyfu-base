@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { extractApiError } from '@/shared/api/client';
@@ -8,7 +8,7 @@ import { authApi } from '@/shared/api/users';
 import { warehouseApi } from '@/shared/api/warehouse';
 import { DataState } from '@/shared/components/DataState';
 import { Modal } from '@/shared/components/Modal';
-import { dateShort, formatOrderQty, money } from '@/shared/lib/format';
+import { dateShort, formatOrderQty, intQty, money } from '@/shared/lib/format';
 import { useCan } from '@/shared/lib/permissions';
 
 type Tab = 'list' | 'build';
@@ -291,12 +291,57 @@ function OrderModal({
   );
 }
 
+interface AllocPart {
+  warehouse: string;
+  quantity: string;
+}
+
+function autoAllocateProduct(
+  productId: string,
+  orderedQty: number,
+  warehouseIds: string[],
+  stockMap: Map<string, Map<string, number>>,
+): AllocPart[] {
+  const firstWh = warehouseIds[0];
+  if (!firstWh || orderedQty <= 0) return [];
+  if (warehouseIds.length === 1) {
+    return [{ warehouse: firstWh, quantity: String(orderedQty) }];
+  }
+  const byFreeDesc = [...warehouseIds].sort(
+    (a, b) => (stockMap.get(b)?.get(productId) ?? 0) - (stockMap.get(a)?.get(productId) ?? 0),
+  );
+  const topWh = byFreeDesc[0] ?? firstWh;
+  let left = orderedQty;
+  const parts: AllocPart[] = [];
+  for (const wid of byFreeDesc) {
+    if (left <= 0) break;
+    const free = Math.floor(stockMap.get(wid)?.get(productId) ?? 0);
+    if (free <= 0) continue;
+    const take = Math.min(left, free);
+    parts.push({ warehouse: wid, quantity: String(take) });
+    left -= take;
+  }
+  if (left > 0) {
+    const head = parts[0];
+    if (head) {
+      parts[0] = {
+        warehouse: head.warehouse,
+        quantity: String(Number(head.quantity) + left),
+      };
+    } else {
+      parts.push({ warehouse: topWh, quantity: String(orderedQty) });
+    }
+  }
+  return parts;
+}
+
 function BuildLoadingTab(): ReactElement {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [distributor, setDistributor] = useState<string>('');
-  const [warehouse, setWarehouse] = useState<string>('');
+  const [selectedWarehouses, setSelectedWarehouses] = useState<string[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [overrides, setOverrides] = useState<Record<string, AllocPart[]>>({});
 
   const orders = useQuery({
     queryKey: ['orders', 'for-loading'],
@@ -310,23 +355,124 @@ function BuildLoadingTab(): ReactElement {
     queryKey: ['warehouses'],
     queryFn: () => warehouseApi.warehouses({ page_size: 100 }),
   });
+  const allStock = useQuery({
+    queryKey: ['stock', 'all-for-build'],
+    queryFn: () => warehouseApi.stock({ page_size: 1000 }),
+  });
+
+  const whList = useMemo(() => warehouses.data?.results ?? [], [warehouses.data?.results]);
+  const activeWarehouses = useMemo(() => {
+    if (selectedWarehouses.length > 0) return selectedWarehouses;
+    const only = whList[0];
+    return whList.length === 1 && only ? [only.id] : [];
+  }, [selectedWarehouses, whList]);
+
+  const stockMap = useMemo(() => {
+    const map = new Map<string, Map<string, number>>();
+    for (const s of allStock.data?.results ?? []) {
+      let inner = map.get(s.warehouse);
+      if (!inner) {
+        inner = new Map<string, number>();
+        map.set(s.warehouse, inner);
+      }
+      inner.set(s.product, Number(s.available_quantity));
+    }
+    return map;
+  }, [allStock.data?.results]);
+
+  const rows = useMemo(() => orders.data ?? [], [orders.data]);
+
+  const aggregated = useMemo(() => {
+    const byProd = new Map<
+      string,
+      { product: string; product_name: string; unit_name: string; orderedQty: number }
+    >();
+    for (const o of rows) {
+      if (!picked.has(o.id)) continue;
+      for (const it of o.items) {
+        const cur = byProd.get(it.product);
+        const qty = Number(it.quantity) || 0;
+        if (cur) {
+          cur.orderedQty += qty;
+        } else {
+          byProd.set(it.product, {
+            product: it.product,
+            product_name: it.product_name,
+            unit_name: it.unit_name || 'dona',
+            orderedQty: qty,
+          });
+        }
+      }
+    }
+    return [...byProd.values()];
+  }, [rows, picked]);
+
+  const productAllocations = useMemo(() => {
+    const activeSet = new Set(activeWarehouses);
+    return aggregated.map((item) => {
+      const ov = overrides[item.product];
+      const validOv =
+        ov && ov.length > 0 && ov.every((p) => activeSet.has(p.warehouse))
+          ? ov
+          : null;
+      const parts =
+        validOv ??
+        autoAllocateProduct(item.product, item.orderedQty, activeWarehouses, stockMap);
+      const allocatedSum = parts.reduce((s, p) => s + (Number(p.quantity) || 0), 0);
+      return {
+        ...item,
+        parts,
+        allocatedSum,
+        valid:
+          activeWarehouses.length > 0 &&
+          parts.every((p) => Number(p.quantity) > 0) &&
+          Math.abs(allocatedSum - item.orderedQty) < 1e-6,
+      };
+    });
+  }, [aggregated, activeWarehouses, overrides, stockMap]);
+
+  const allocationsReady =
+    productAllocations.length > 0 && productAllocations.every((a) => a.valid);
 
   const build = useMutation({
-    mutationFn: () =>
-      ordersApi.buildLoading({
+    mutationFn: () => {
+      const primaryWh = activeWarehouses[0];
+      return ordersApi.buildLoading({
         distributor,
-        warehouse,
+        ...(primaryWh ? { warehouse: primaryWh } : {}),
+        warehouses: activeWarehouses,
+        allocations: productAllocations.flatMap((a) =>
+          a.parts.map((p) => ({
+            product: a.product,
+            warehouse: p.warehouse,
+            quantity: p.quantity,
+          })),
+        ),
         order_ids: [...picked],
-      }),
+      });
+    },
     onSuccess: () => {
       setPicked(new Set());
+      setOverrides({});
       void qc.invalidateQueries({ queryKey: ['orders'] });
       void qc.invalidateQueries({ queryKey: ['loadings'] });
       void navigate('/admin/warehouse?tab=loadings');
     },
   });
 
-  const rows = orders.data ?? [];
+  function toggleWarehouse(id: string): void {
+    setSelectedWarehouses((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  function updateProductParts(
+    productId: string,
+    currentParts: AllocPart[],
+    updater: (parts: AllocPart[]) => AllocPart[],
+  ): void {
+    setOverrides((prev) => ({ ...prev, [productId]: updater(currentParts) }));
+  }
 
   function toggle(id: string): void {
     setPicked((prev) => {
@@ -339,42 +485,74 @@ function BuildLoadingTab(): ReactElement {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2 rounded-xl bg-white p-3 shadow-sm dark:bg-gray-900">
-        <select
-          className="field min-w-[180px]"
-          value={distributor}
-          onChange={(e) => setDistributor(e.target.value)}
-        >
-          <option value="">— xodim —</option>
-          {distributors.data?.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.full_name} ({d.role})
-            </option>
-          ))}
-        </select>
-        <select
-          className="field min-w-[160px]"
-          value={warehouse}
-          onChange={(e) => setWarehouse(e.target.value)}
-        >
-          <option value="">— ombor —</option>
-          {warehouses.data?.results.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn-brand px-4"
-          disabled={
-            !distributor || !warehouse || picked.size === 0 || build.isPending
-          }
-          onClick={() => build.mutate()}
-        >
-          {build.isPending
-            ? 'Yig‘ilmoqda…'
-            : `Yuklama yig‘ish (${picked.size})`}
-        </button>
+      <div className="space-y-2 rounded-xl bg-white p-3 shadow-sm dark:bg-gray-900">
+        <div className="flex flex-wrap items-end gap-2">
+          <select
+            className="field min-w-[200px]"
+            aria-label="Xodim"
+            value={distributor}
+            onChange={(e) => setDistributor(e.target.value)}
+          >
+            <option value="">— xodim —</option>
+            {distributors.data?.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.full_name} ({d.role})
+              </option>
+            ))}
+          </select>
+
+          <div className="flex flex-1 flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-gray-500">Omborlar:</span>
+            {whList.map((w) => {
+              const active = activeWarehouses.includes(w.id);
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleWarehouse(w.id)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {w.name}
+                </button>
+              );
+            })}
+            {whList.length > 1 && (
+              <button
+                type="button"
+                className="text-xs text-brand hover:underline px-1"
+                onClick={() =>
+                  setSelectedWarehouses(
+                    activeWarehouses.length === whList.length ? [] : whList.map((w) => w.id),
+                  )
+                }
+              >
+                {activeWarehouses.length === whList.length ? 'Tozalash' : 'Hammasi'}
+              </button>
+            )}
+          </div>
+
+          <button
+            className="btn-brand px-4"
+            disabled={
+              !distributor ||
+              activeWarehouses.length === 0 ||
+              picked.size === 0 ||
+              !allocationsReady ||
+              build.isPending
+            }
+            onClick={() => build.mutate()}
+          >
+            {build.isPending
+              ? 'Yig‘ilmoqda…'
+              : `Yuklama yig‘ish (${picked.size})`}
+          </button>
+        </div>
       </div>
 
       {build.isError && (
@@ -386,6 +564,128 @@ function BuildLoadingTab(): ReactElement {
         <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
           Yuklama yig‘ildi — «Ombor → Yuklamalar» da yuboring.
         </p>
+      )}
+
+      {picked.size > 0 && activeWarehouses.length > 0 && (
+        <div className="rounded-xl bg-white p-3 shadow-sm dark:bg-gray-900 space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">
+              Yig‘iladigan mahsulotlar va ombor taqsimoti
+            </h2>
+            <span className="text-xs text-gray-500">
+              {activeWarehouses.length} ta ombor tanlandi
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-gray-200 text-left text-xs text-gray-500 dark:border-gray-800">
+                <tr>
+                  <th className="py-2 pr-3">Mahsulot</th>
+                  <th className="py-2 pr-3">Buyurtma jami</th>
+                  <th className="py-2">Ombor(lar)dan chiqim</th>
+                </tr>
+              </thead>
+              <tbody>
+                {productAllocations.map((row) => (
+                  <tr
+                    key={row.product}
+                    className="border-b border-gray-100 last:border-0 dark:border-gray-800 align-top"
+                  >
+                    <td className="py-2 pr-3 font-medium">{row.product_name}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      {intQty(row.orderedQty)} {row.unit_name}
+                      {!row.valid && (
+                        <span className="block text-xs text-danger">
+                          Tanlangan: {intQty(row.allocatedSum)} / {intQty(row.orderedQty)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 space-y-1.5">
+                      {row.parts.map((part, idx) => {
+                        const free = stockMap.get(part.warehouse)?.get(row.product) ?? 0;
+                        const over = Number(part.quantity) > free;
+                        return (
+                          <div key={`${row.product}-${idx}`} className="flex flex-wrap items-center gap-2">
+                            <select
+                              className="field h-8 min-w-[170px] py-1 text-xs"
+                              aria-label={`${row.product_name} — ombor ${idx + 1}`}
+                              value={part.warehouse}
+                              onChange={(e) =>
+                                updateProductParts(row.product, row.parts, (list) =>
+                                  list.map((it, i) =>
+                                    i === idx ? { ...it, warehouse: e.target.value } : it,
+                                  ),
+                                )
+                              }
+                            >
+                              {whList
+                                .filter((w) => activeWarehouses.includes(w.id))
+                                .map((w) => (
+                                  <option key={w.id} value={w.id}>
+                                    {w.name} ({intQty(stockMap.get(w.id)?.get(row.product) ?? 0)})
+                                  </option>
+                                ))}
+                            </select>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              aria-label={`${row.product_name} — soni ${idx + 1}`}
+                              className="field h-8 w-20 px-2 py-1 text-xs"
+                              value={part.quantity}
+                              onChange={(e) =>
+                                updateProductParts(row.product, row.parts, (list) =>
+                                  list.map((it, i) =>
+                                    i === idx ? { ...it, quantity: e.target.value } : it,
+                                  ),
+                                )
+                              }
+                            />
+                            <span className={`text-xs ${over ? 'text-danger' : 'text-gray-400'}`}>
+                              omborda {intQty(free)}
+                            </span>
+                            {row.parts.length > 1 && (
+                              <button
+                                type="button"
+                                className="text-xs text-danger hover:underline"
+                                onClick={() =>
+                                  updateProductParts(row.product, row.parts, (list) =>
+                                    list.filter((_, i) => i !== idx),
+                                  )
+                                }
+                              >
+                                O‘chirish
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {activeWarehouses.length > row.parts.length && (
+                        <button
+                          type="button"
+                          className="text-xs text-brand hover:underline"
+                          onClick={() => {
+                            const used = new Set(row.parts.map((p) => p.warehouse));
+                            const nextWh =
+                              activeWarehouses.find((wid) => !used.has(wid)) ?? activeWarehouses[0];
+                            if (!nextWh) return;
+                            const remaining = Math.max(1, row.orderedQty - row.allocatedSum);
+                            updateProductParts(row.product, row.parts, (list) => [
+                              ...list,
+                              { warehouse: nextWh, quantity: String(remaining) },
+                            ]);
+                          }}
+                        >
+                          + Boshqa ombordan bo‘lish
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-gray-900">

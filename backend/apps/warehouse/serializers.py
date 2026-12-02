@@ -310,6 +310,7 @@ class VanStockSerializer(serializers.ModelSerializer):
 
 class LoadingItemSerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source="product.name", read_only=True)
+    warehouse_name = serializers.SerializerMethodField()
     pack_quantity = serializers.DecimalField(
         source="product.pack_quantity", max_digits=14, decimal_places=3, read_only=True
     )
@@ -322,12 +323,18 @@ class LoadingItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = LoadingItem
         fields = (
-            "id", "product", "product_name", "quantity", "price", "amount",
+            "id", "product", "product_name", "warehouse", "warehouse_name",
+            "quantity", "price", "amount",
             "pack_quantity", "package_type", "unit_name",
         )
         read_only_fields = (
-            "id", "amount", "product_name", "pack_quantity", "package_type", "unit_name",
+            "id", "amount", "product_name", "warehouse_name",
+            "pack_quantity", "package_type", "unit_name",
         )
+
+    def get_warehouse_name(self, obj: LoadingItem) -> str:
+        wh = obj.warehouse or obj.loading.warehouse
+        return wh.name
 
 
 class LoadingSerializer(serializers.ModelSerializer):
@@ -336,6 +343,7 @@ class LoadingSerializer(serializers.ModelSerializer):
         source="distributor.full_name", read_only=True
     )
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
+    warehouse_names = serializers.SerializerMethodField()
     status_display = serializers.CharField(
         source="get_status_display", read_only=True
     )
@@ -344,7 +352,7 @@ class LoadingSerializer(serializers.ModelSerializer):
         model = Loading
         fields = (
             "id", "number", "date", "distributor", "distributor_name",
-            "warehouse", "warehouse_name", "status", "status_display",
+            "warehouse", "warehouse_name", "warehouse_names", "status", "status_display",
             "total_amount", "sent_at", "confirmed_at", "note", "items",
             "created_at",
         )
@@ -352,6 +360,13 @@ class LoadingSerializer(serializers.ModelSerializer):
             "id", "number", "status", "status_display", "total_amount",
             "sent_at", "confirmed_at", "created_at",
         )
+
+    def get_warehouse_names(self, obj: Loading) -> list[str]:
+        names = list(dict.fromkeys(
+            (it.warehouse.name if it.warehouse else obj.warehouse.name)
+            for it in obj.items.all()
+        ))
+        return names or [obj.warehouse.name]
 
     def validate(self, attrs: dict) -> dict:
         if self.instance and self.instance.status != "DRAFT":
@@ -378,6 +393,7 @@ class LoadingSerializer(serializers.ModelSerializer):
             [
                 LoadingItem(
                     loading=loading,
+                    warehouse=row.get("warehouse"),
                     product=row["product"],
                     quantity=row["quantity"],
                     price=_price(row),

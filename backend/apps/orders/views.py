@@ -337,16 +337,44 @@ class OrderViewSet(BaseModelViewSet):
                 request.user, "client__branch",
             ).select_related("client")
         )
-        distributor = User.objects.get(pk=data["distributor"])
-        warehouse = Warehouse.objects.get(pk=data["warehouse"])
+        distributor = User.objects.filter(pk=data["distributor"]).first()
+        if distributor is None:
+            raise BusinessError(
+                message="Xodim topilmadi.", code="NOT_FOUND", status_code=404
+            )
+        wh_ids: list = []
+        for wid in [data.get("warehouse"), *(data.get("warehouses") or [])]:
+            if wid and wid not in wh_ids:
+                wh_ids.append(wid)
+        for alloc in data.get("allocations") or []:
+            wid = alloc["warehouse"]
+            if wid not in wh_ids:
+                wh_ids.append(wid)
+        wh_map = {w.pk: w for w in Warehouse.objects.filter(pk__in=wh_ids)}
+        if len(wh_map) != len(wh_ids):
+            raise BusinessError(
+                message="Tanlangan ombor topilmadi.", code="NOT_FOUND", status_code=404
+            )
+        wh_list = [wh_map[wid] for wid in wh_ids]
         branch = staff_branch(distributor)
         ensure_same_branch(request.user, branch.pk if branch else None, "distributor")
-        ensure_same_branch(
-            request.user, warehouse.pk if warehouse.is_branch else None, "warehouse"
-        )
+        for wh in wh_list:
+            ensure_same_branch(
+                request.user, wh.pk if wh.is_branch else None, "warehouse"
+            )
+        allocations = [
+            {
+                "product_id": a["product"],
+                "warehouse": wh_map[a["warehouse"]],
+                "quantity": a["quantity"],
+            }
+            for a in (data.get("allocations") or [])
+        ]
         loading = build_loading_from_orders(
             distributor=distributor,
-            warehouse=warehouse,
+            warehouse=wh_map.get(data.get("warehouse")) if data.get("warehouse") else wh_list[0],
+            warehouses=wh_list,
+            allocations=allocations or None,
             orders=orders,
             date=data.get("date"),
             user=request.user,

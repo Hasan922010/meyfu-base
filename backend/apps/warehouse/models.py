@@ -383,6 +383,11 @@ class LoadingItem(BaseModel):
         Loading, on_delete=models.CASCADE, related_name="items",
         verbose_name=_("yuklama"),
     )
+    # Qator qaysi ombordan chiqim qilinishi — bo'sh bo'lsa Loading.warehouse (ko'p omborli yuklama)
+    warehouse = models.ForeignKey(
+        Warehouse, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="loading_items", verbose_name=_("ombor"),
+    )
     product = models.ForeignKey(
         Product, on_delete=models.PROTECT, related_name="loading_items",
         verbose_name=_("mahsulot"),

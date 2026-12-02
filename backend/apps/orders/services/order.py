@@ -293,22 +293,65 @@ def attach_to_loading(order: Order, loading, *, user=None) -> Order:
     return order
 
 
+def _allocate_across_warehouses(
+    product, qty: Decimal, wh_list: list, avail_map: dict[tuple, Decimal],
+) -> list[tuple]:
+    """Mahsulot miqdorini tanlangan omborlar bo'yicha mavjud qoldiqqa ko'ra taqsimlaydi."""
+    if len(wh_list) == 1:
+        return [(wh_list[0], qty)]
+    preferred_id = getattr(product, "warehouse_id", None)
+    ordered_whs = sorted(wh_list, key=lambda w: (0 if w.pk == preferred_id else 1))
+    remaining = qty
+    parts: list[tuple] = []
+    for wh in ordered_whs:
+        if remaining <= _ZERO:
+            break
+        free = avail_map.get((wh.pk, product.pk), _ZERO)
+        if free <= _ZERO:
+            continue
+        take = min(remaining, free)
+        parts.append((wh, take))
+        remaining -= take
+    if remaining > _ZERO:
+        if parts and parts[0][0] == ordered_whs[0]:
+            parts[0] = (ordered_whs[0], parts[0][1] + remaining)
+        else:
+            parts.insert(0, (ordered_whs[0], remaining))
+    return parts
+
+
 @transaction.atomic
 def build_loading_from_orders(
-    *, distributor, warehouse, orders: list[Order], date=None, user=None
+    *,
+    distributor,
+    warehouse=None,
+    orders: list[Order],
+    warehouses: list | None = None,
+    allocations: list[dict] | None = None,
+    date=None,
+    user=None,
 ):
     """APPROVED buyurtmalardan bitta DRAFT `warehouse.Loading` yig'adi.
 
-    Miqdorlar mahsulot bo'yicha jamlanadi. Yuklama keyin oddiy oqim bilan
-    (send → confirm) yuboriladi. Har buyurtma LOADED holatga o'tadi.
+    Bir nechta ombor (`warehouses` yoki `allocations`) berilsa, har bir mahsulot
+    tegishli ombor(lar)idan yuklama qatori sifatida chiqim qilish uchun yig'iladi.
     """
     from django.db.models import Sum
 
-    from apps.warehouse.models import Loading, LoadingItem
+    from apps.warehouse.models import Loading, LoadingItem, Stock
 
     date = date or business_date()
     if not orders:
         raise BusinessError(message="Buyurtma tanlanmadi.", code="NO_ORDERS")
+
+    wh_list: list = []
+    for wh in [warehouse, *(warehouses or []), *(a["warehouse"] for a in (allocations or []))]:
+        if wh is not None and all(existing.pk != wh.pk for existing in wh_list):
+            wh_list.append(wh)
+    if not wh_list:
+        raise BusinessError(message="Kamida bitta ombor tanlang.", code="NO_WAREHOUSE")
+    primary_wh = warehouse or wh_list[0]
+
     locked_orders = list(
         Order.objects.select_for_update()
         .select_related("client", "taken_by")
@@ -326,13 +369,13 @@ def build_loading_from_orders(
     orders = locked_orders
 
     loading = Loading.objects.create(
-        date=date, distributor=distributor, warehouse=warehouse,
+        date=date, distributor=distributor, warehouse=primary_wh,
         created_by=user,
     )
     assign_number(loading)
 
     order_ids = [o.pk for o in orders]
-    rows = (
+    rows = list(
         OrderItem.objects.filter(order_id__in=order_ids)
         .values("product_id")
         .annotate(qty=Sum("quantity"), total_amount=Sum("amount"))
@@ -346,21 +389,59 @@ def build_loading_from_orders(
     )}
     branch = staff_branch(distributor)
     price_map = branch_price_map(branch, products)
+
+    avail_map: dict[tuple, Decimal] = {}
+    if not allocations and len(wh_list) > 1:
+        avail_map = {
+            (st.warehouse_id, st.product_id): st.available_quantity
+            for st in Stock.objects.filter(warehouse__in=wh_list, product_id__in=products.keys())
+        }
+
+    alloc_by_prod: dict = {}
+    if allocations:
+        for a in allocations:
+            alloc_by_prod.setdefault(a["product_id"], []).append((a["warehouse"], a["quantity"]))
+        expected = {r["product_id"]: r["qty"] for r in rows}
+        unknown = set(alloc_by_prod) - set(expected)
+        if unknown:
+            raise BusinessError(
+                message="Tanlangan buyurtmalarda yo'q mahsulot ko'rsatildi.",
+                code="INVALID_ALLOCATION",
+            )
+        for pid, req_qty in expected.items():
+            given = sum((q for _w, q in alloc_by_prod.get(pid, [])), _ZERO)
+            if given != req_qty:
+                raise BusinessError(
+                    message=f"«{products[pid].name}» uchun ombor taqsimoti miqdori ({given}) buyurtma miqdoriga ({req_qty}) teng emas.",
+                    code="INVALID_ALLOCATION",
+                )
+
     for row in rows:
         product = products[row["product_id"]]
         qty = row["qty"]
         order_amount = row["total_amount"]
-        # Mijoz bilan kelishilgan buyurtmadagi narx
         if qty and order_amount:
             price = (order_amount / qty).quantize(Decimal("0.01"))
-            amount = order_amount
         else:
             price = price_for(product, branch, price_map).wholesale_price or product.cost_price
-            amount = qty * price
-        LoadingItem.objects.create(
-            loading=loading, product=product, quantity=qty,
-            price=price, amount=amount,
+
+        parts = (
+            alloc_by_prod[row["product_id"]]
+            if allocations
+            else _allocate_across_warehouses(product, qty, wh_list, avail_map)
         )
+        for item_wh, part_qty in parts:
+            if part_qty <= _ZERO:
+                continue
+            part_amount = (
+                order_amount
+                if (len(parts) == 1 and qty and order_amount)
+                else part_qty * price
+            )
+            LoadingItem.objects.create(
+                loading=loading, warehouse=item_wh, product=product,
+                quantity=part_qty, price=price, amount=part_amount,
+            )
     loading.recalc_total()
     loading.save(update_fields=["number", "total_amount", "updated_at"])
 
@@ -371,7 +452,11 @@ def build_loading_from_orders(
     AuditLog.objects.create(
         user=user, action="loading.built_from_orders", model_name="Loading",
         object_id=str(loading.id),
-        changes={"loading": loading.number, "orders": [o.number for o in orders]},
+        changes={
+            "loading": loading.number,
+            "warehouses": [w.name for w in wh_list],
+            "orders": [o.number for o in orders],
+        },
     )
     return loading
 

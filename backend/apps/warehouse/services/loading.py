@@ -20,6 +20,16 @@ from .van import van_apply
 LOADING_PREFIX = "YK"
 
 
+def _item_warehouse(item, loading: Loading):
+    """Qator ombori: berilmagan bo'lsa yuklamaning asosiy ombori."""
+    return item.warehouse or loading.warehouse
+
+
+def _lock_key(item, loading: Loading) -> tuple[str, str]:
+    wh_id = item.warehouse_id or loading.warehouse_id
+    return (str(wh_id), str(item.product_id))
+
+
 def assign_number(loading: Loading) -> str:
     if not loading.number:
         loading.number = DocumentSequence.next_number(
@@ -36,7 +46,10 @@ def send_loading(loading: Loading, user=None) -> Loading:
             message="Faqat qoralama yuklamani yuborish mumkin.",
             code="INVALID_STATUS",
         )
-    items = list(loading.items.select_related("product", "product__unit"))
+    items = sorted(
+        loading.items.select_related("product", "product__unit", "warehouse"),
+        key=lambda it: _lock_key(it, loading),
+    )
     if not items:
         raise BusinessError(
             message="Yuklamada kamida bitta qator bo'lishi kerak.",
@@ -45,7 +58,9 @@ def send_loading(loading: Loading, user=None) -> Loading:
 
     for item in items:
         reserve_stock(
-            warehouse=loading.warehouse, product=item.product, quantity=item.quantity
+            warehouse=_item_warehouse(item, loading),
+            product=item.product,
+            quantity=item.quantity,
         )
 
     loading.recalc_total()
@@ -64,20 +79,26 @@ def confirm_loading(loading: Loading, user=None) -> Loading:
             code="INVALID_STATUS",
         )
 
-    items = list(loading.items.select_related("product", "product__unit"))
+    items = sorted(
+        loading.items.select_related("product", "product__unit", "warehouse"),
+        key=lambda it: _lock_key(it, loading),
+    )
+    touched_warehouses = {}
     for item in items:
+        wh = _item_warehouse(item, loading)
+        touched_warehouses[wh.pk] = wh
         release_reservation(
-            warehouse=loading.warehouse, product=item.product, quantity=item.quantity
+            warehouse=wh, product=item.product, quantity=item.quantity
         )
         apply_movement(
-            warehouse=loading.warehouse,
+            warehouse=wh,
             product=item.product,
             quantity=-item.quantity,
             movement_type=MovementType.OUT_LOADING,
             user=user,
             reference_type="loading",
             reference_id=loading.pk,
-            from_location=loading.warehouse.name,
+            from_location=wh.name,
             to_location=f"Mashina: {loading.distributor.full_name}",
             note=f"Yuklama {loading.number}",
         )
@@ -98,8 +119,13 @@ def confirm_loading(loading: Loading, user=None) -> Loading:
         "distributor": loading.distributor.full_name,
         "total": str(loading.total_amount),
     }
-    broadcast_admin(loading.warehouse_id if loading.warehouse.is_branch else None, "loading.confirmed", payload)
-    broadcast(f"warehouse_{loading.warehouse_id}", "loading.confirmed", payload)
+    sent_admin_scopes: set = set()
+    for wh in (touched_warehouses.values() or [loading.warehouse]):
+        scope = wh.pk if wh.is_branch else None
+        if scope not in sent_admin_scopes:
+            sent_admin_scopes.add(scope)
+            broadcast_admin(scope, "loading.confirmed", payload)
+        broadcast(f"warehouse_{wh.pk}", "loading.confirmed", payload)
     return loading
 
 
@@ -108,9 +134,13 @@ def cancel_loading(loading: Loading, user=None) -> Loading:
     """DRAFT — bekor qilinadi; SENT — bandlash bo'shatiladi va DRAFT ga qaytadi."""
     loading = Loading.objects.select_for_update().get(pk=loading.pk)
     if loading.status == LoadingStatus.SENT:
-        for item in loading.items.all():
+        items = sorted(
+            loading.items.select_related("warehouse"),
+            key=lambda it: _lock_key(it, loading),
+        )
+        for item in items:
             release_reservation(
-                warehouse=loading.warehouse,
+                warehouse=_item_warehouse(item, loading),
                 product=item.product,
                 quantity=item.quantity,
             )

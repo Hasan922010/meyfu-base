@@ -90,6 +90,7 @@ export function LoadingsTab(): ReactElement {
               <tr>
                 <th className="p-3">Raqam</th>
                 <th className="p-3">Tarqatuvchi</th>
+                <th className="p-3">Ombor(lar)</th>
                 <th className="p-3">Sana</th>
                 <th className="p-3 text-right">Summa</th>
                 <th className="p-3">Holat</th>
@@ -104,6 +105,11 @@ export function LoadingsTab(): ReactElement {
                 >
                   <td className="p-3 font-mono text-xs">{l.number}</td>
                   <td className="p-3">{l.distributor_name}</td>
+                  <td className="p-3 text-xs text-gray-600 dark:text-gray-300">
+                    {l.warehouse_names?.length
+                      ? l.warehouse_names.join(', ')
+                      : l.warehouse_name}
+                  </td>
                   <td className="p-3">{dateShort(l.date)}</td>
                   <td className="p-3 text-right">{money(l.total_amount)}</td>
                   <td className={`p-3 font-medium ${STATUS_CLASS[l.status] ?? ''}`}>

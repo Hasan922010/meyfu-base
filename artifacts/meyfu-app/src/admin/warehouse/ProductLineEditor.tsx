@@ -7,6 +7,7 @@ import type { Product } from '@/shared/types/catalog';
 
 export interface LineRow {
   product: string;
+  warehouse?: string | undefined;
   quantity: string;
   price: string;
 }
@@ -21,6 +22,9 @@ interface Props {
   priceHint?: string;
   /** Mahsulot ID → ombordagi bo'sh qoldiq. Berilsa qidiruvda va qatorda ko'rsatiladi. */
   available?: Map<string, number> | undefined;
+  /** Ko'p omborli yuklama rejimi: tanlangan omborlar va har bir ombor qoldig'i */
+  warehouses?: Array<{ id: string; name: string }> | undefined;
+  stockByWarehouse?: Map<string, Map<string, number>> | undefined;
   /** Kirimda qadoq (qop/quti) birligida kiritish */
   usePackUnits?: boolean | undefined;
 }
@@ -35,16 +39,28 @@ export function ProductLineEditor({
   priceLabel,
   priceHint,
   available,
+  warehouses,
+  stockByWarehouse,
   usePackUnits = false,
 }: Props): ReactElement {
   const [search, setSearch] = useState<string>('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const multiWh = (warehouses?.length ?? 0) > 1;
 
   const byId = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
     [products],
   );
-  const chosen = useMemo(() => new Set(value.map((r) => r.product)), [value]);
+  const chosen = useMemo(() => {
+    if (!multiWh) return new Set(value.map((r) => r.product));
+    const counts = new Map<string, number>();
+    for (const r of value) counts.set(r.product, (counts.get(r.product) ?? 0) + 1);
+    return new Set(
+      [...counts.entries()]
+        .filter(([, count]) => count >= (warehouses?.length ?? 1))
+        .map(([pid]) => pid),
+    );
+  }, [value, multiWh, warehouses]);
 
   const results = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -71,10 +87,24 @@ export function ProductLineEditor({
 
   function add(p: Product): void {
     const raw = p[priceSource];
+    let defaultWh = warehouses?.[0]?.id;
+    if (multiWh && warehouses) {
+      const used = new Set(
+        value.filter((r) => r.product === p.id && r.warehouse).map((r) => r.warehouse),
+      );
+      const candidates = warehouses.filter((w) => !used.has(w.id));
+      const pool = candidates.length > 0 ? candidates : warehouses;
+      defaultWh = [...pool].sort(
+        (a, b) =>
+          (stockByWarehouse?.get(b.id)?.get(p.id) ?? 0) -
+          (stockByWarehouse?.get(a.id)?.get(p.id) ?? 0),
+      )[0]?.id;
+    }
     onChange([
       ...value,
       {
         product: p.id,
+        ...(defaultWh ? { warehouse: defaultWh } : {}),
         quantity: '1',
         price: raw ? String(Math.round(Number(raw))) : '',
       },
@@ -149,7 +179,9 @@ export function ProductLineEditor({
                       )}
                     </span>
                     <span className="shrink-0 text-xs text-gray-400">
-                      {available && `omborda ${intQty(available.get(p.id) ?? 0)} · `}
+                      {multiWh && warehouses
+                        ? `jami ${intQty(warehouses.reduce((s, w) => s + (stockByWarehouse?.get(w.id)?.get(p.id) ?? 0), 0))} · `
+                        : available && `omborda ${intQty(available.get(p.id) ?? 0)} · `}
                       {money(p[priceSource])} / {p.unit_name}
                     </span>
                   </button>
@@ -174,6 +206,7 @@ export function ProductLineEditor({
             <thead className="bg-gray-50 text-left text-xs text-gray-500 dark:bg-gray-800">
               <tr>
                 <th className="px-3 py-2">Mahsulot</th>
+                {multiWh && <th className="px-2 py-2 w-40">Ombor</th>}
                 <th className="px-2 py-2 w-24">Soni</th>
                 <th className="px-2 py-2 w-32">{priceLabel}</th>
                 <th className="px-3 py-2 w-28 text-right">Summa</th>
@@ -186,11 +219,14 @@ export function ProductLineEditor({
                 const packQty = p ? Math.round(Number(p.pack_quantity) || 1) : 1;
                 const displayUnit = p ? productUnitLabel(p) : '';
                 const line = (Number(r.quantity) || 0) * (Number(r.price) || 0);
-                const free = available?.get(r.product);
+                const rowWh = r.warehouse || warehouses?.[0]?.id || '';
+                const free = multiWh
+                  ? (stockByWarehouse?.get(rowWh)?.get(r.product) ?? 0)
+                  : available?.get(r.product);
                 const over = free !== undefined && Number(r.quantity) > free;
                 return (
                   <tr
-                    key={r.product}
+                    key={multiWh ? `${r.product}-${idx}` : r.product}
                     className="border-t border-gray-100 dark:border-gray-800"
                   >
                     <td className="px-3 py-2">
@@ -213,6 +249,22 @@ export function ProductLineEditor({
                         </span>
                       )}
                     </td>
+                    {multiWh && warehouses && (
+                      <td className="px-2 py-2">
+                        <select
+                          className="field h-8 px-2 py-1 text-xs"
+                          aria-label={`${p?.name ?? 'Mahsulot'} — ombor`}
+                          value={rowWh}
+                          onChange={(e) => patch(idx, { warehouse: e.target.value })}
+                        >
+                          {warehouses.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.name} ({intQty(stockByWarehouse?.get(w.id)?.get(r.product) ?? 0)})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
                     <td className="px-2 py-2">
                       <input
                         className="field h-8 w-20 px-2 py-1"
@@ -257,7 +309,7 @@ export function ProductLineEditor({
             </tbody>
             <tfoot className="border-t-2 border-gray-200 dark:border-gray-700">
               <tr>
-                <td className="px-3 py-2 font-medium" colSpan={3}>
+                <td className="px-3 py-2 font-medium" colSpan={multiWh ? 4 : 3}>
                   Jami ({value.length})
                   {total > 0 && (
                     <span className="ml-2 text-xs font-normal text-gray-400 first-letter:uppercase">

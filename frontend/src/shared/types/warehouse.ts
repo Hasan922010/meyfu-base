@@ -141,6 +141,8 @@ export interface LoadingItem {
   id?: string;
   product: string;
   product_name?: string;
+  warehouse?: string | null;
+  warehouse_name?: string;
   quantity: string;
   price?: string | null;
   amount?: string;
@@ -157,6 +159,7 @@ export interface Loading {
   distributor_name: string;
   warehouse: string;
   warehouse_name: string;
+  warehouse_names?: string[];
   status: LoadingStatus;
   status_display: string;
   total_amount: string;
@@ -172,7 +175,12 @@ export interface LoadingInput {
   distributor: string;
   warehouse: string;
   note?: string;
-  items: Array<{ product: string; quantity: string; price?: string }>;
+  items: Array<{
+    product: string;
+    warehouse?: string | null;
+    quantity: string;
+    price?: string;
+  }>;
 }
 
 export interface VanStock {

@@ -42,29 +42,66 @@ export function LoadingForm({ loading = null, onDone }: Props): ReactElement {
   const [chosenWarehouse, setWarehouse] = useState<string>(loading?.warehouse ?? '');
   const distributor = withOnlyOption(chosenDistributor, distributors.data);
   const warehouse = withOnlyOption(chosenWarehouse, warehouses.data?.results);
+  const [extraWarehouses, setExtraWarehouses] = useState<Set<string>>(() => {
+    const set = new Set<string>();
+    for (const it of loading?.items ?? []) {
+      if (it.warehouse && it.warehouse !== loading?.warehouse) set.add(it.warehouse);
+    }
+    return set;
+  });
   const [date, setDate] = useState<string>(loading?.date ?? today());
   const [rows, setRows] = useState<LineRow[]>(
     () =>
       loading?.items.map((i) => ({
         product: i.product,
+        ...(i.warehouse ? { warehouse: i.warehouse } : {}),
         quantity: plainIntQty(i.quantity),
         price: i.price ?? '',
       })) ?? [],
   );
 
-  // Tanlangan ombordagi bo'sh qoldiq — qatorda ko'rinadi, oshsa ogohlantiradi (audit K5)
+  const selectedWarehouses = useMemo(() => {
+    const allWh = warehouses.data?.results ?? [];
+    const activeIds = new Set<string>([warehouse, ...extraWarehouses].filter(Boolean));
+    return allWh.filter((w) => activeIds.has(w.id));
+  }, [warehouses.data?.results, warehouse, extraWarehouses]);
+
+  const multiWh = selectedWarehouses.length > 1;
+
+  // Tanlangan ombor(lar)dagi bo'sh qoldiq — qatorda ko'rinadi, oshsa ogohlantiradi (audit K5)
   const stock = useQuery({
-    queryKey: ['stock', 'by-warehouse', warehouse],
-    queryFn: () => warehouseApi.stock({ warehouse, page_size: 1000 }),
+    queryKey: ['stock', 'by-warehouse', multiWh ? 'all' : warehouse],
+    queryFn: () =>
+      warehouseApi.stock(
+        multiWh ? { page_size: 1000 } : { warehouse, page_size: 1000 },
+      ),
     enabled: warehouse !== '',
   });
   const available = useMemo(
     () =>
       stock.data
-        ? new Map(stock.data.results.map((s) => [s.product, Number(s.available_quantity)]))
+        ? new Map(
+            stock.data.results
+              .filter((s) => !multiWh || !s.warehouse || s.warehouse === warehouse)
+              .map((s) => [s.product, Number(s.available_quantity)]),
+          )
         : undefined,
-    [stock.data],
+    [stock.data, multiWh, warehouse],
   );
+
+  const stockByWarehouse = useMemo(() => {
+    if (!stock.data || !multiWh) return undefined;
+    const map = new Map<string, Map<string, number>>();
+    for (const s of stock.data.results) {
+      let inner = map.get(s.warehouse);
+      if (!inner) {
+        inner = new Map<string, number>();
+        map.set(s.warehouse, inner);
+      }
+      inner.set(s.product, Number(s.available_quantity));
+    }
+    return map;
+  }, [stock.data, multiWh]);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -72,6 +109,7 @@ export function LoadingForm({ loading = null, onDone }: Props): ReactElement {
         .filter((r) => r.product && Number(r.quantity) > 0)
         .map((r) => ({
           product: r.product,
+          ...(multiWh || r.warehouse ? { warehouse: r.warehouse || warehouse } : {}),
           quantity: r.quantity,
           ...(r.price ? { price: r.price } : {}),
         }));
@@ -86,10 +124,20 @@ export function LoadingForm({ loading = null, onDone }: Props): ReactElement {
     },
   });
 
+  function toggleExtraWarehouse(id: string): void {
+    setExtraWarehouses((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const valid =
     distributor &&
     warehouse &&
     rows.some((r) => r.product && Number(r.quantity) > 0);
+  const otherWarehouses = (warehouses.data?.results ?? []).filter((w) => w.id !== warehouse);
 
   return (
     <div className="space-y-3">
@@ -135,6 +183,34 @@ export function LoadingForm({ loading = null, onDone }: Props): ReactElement {
         </label>
       </div>
 
+      {warehouse && otherWarehouses.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
+            Qo‘shimcha omborlar (bir vaqtda bir nechta ombordan chiqim qilish):
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {otherWarehouses.map((w) => {
+              const on = extraWarehouses.has(w.id);
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => toggleExtraWarehouse(w.id)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    on
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
+                  }`}
+                >
+                  {on ? '✓ ' : '+ '}
+                  {w.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <p className="text-xs text-gray-500">
         Narx bo'sh qoldirilsa — mahsulotning optom narxi qo'llanadi.
       </p>
@@ -146,6 +222,8 @@ export function LoadingForm({ loading = null, onDone }: Props): ReactElement {
         priceLabel="Narx"
         priceHint="optom"
         available={available}
+        warehouses={multiWh ? selectedWarehouses : undefined}
+        stockByWarehouse={stockByWarehouse}
       />
 
       {mutation.isError && (

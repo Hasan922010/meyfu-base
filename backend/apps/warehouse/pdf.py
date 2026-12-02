@@ -259,13 +259,19 @@ def loading_to_pdf(loading, *, with_stamp: bool = False,
     elements: list = []
     elements += _company_header(company, st)
 
+    items = list(loading.items.select_related("product", "product__unit", "warehouse").all())
+    wh_names = list(dict.fromkeys(
+        (it.warehouse.name if it.warehouse else loading.warehouse.name) for it in items
+    )) or [loading.warehouse.name]
+    multi_wh = len(wh_names) > 1
+
     # O'ng tomonda Tarqatuvchi ismi va telefon raqami qalin shriftda (qayta buyurtma uchun)
     dist_phone = getattr(loading.distributor, "phone", "") or ""
     left_header = [
         Paragraph(_esc(f"YUKLAMA № {loading.number}"), st["title"]),
         Spacer(1, 1.5 * mm),
         Paragraph(
-            _esc(f"Sana: {loading.date:%d.%m.%Y} · Ombor: {loading.warehouse.name}"),
+            _esc(f"Sana: {loading.date:%d.%m.%Y} · Ombor: {', '.join(wh_names)}"),
             st["small"],
         ),
     ]
@@ -286,17 +292,22 @@ def loading_to_pdf(loading, *, with_stamp: bool = False,
 
     header = ["№", "Nomi", "Miqdor", "Ichidagi soni", "Narx", "Dona narxi", "Summa"]
     data = [[Paragraph(h, st["th"]) for h in header]]
-    for idx, item in enumerate(
-        loading.items.select_related("product", "product__unit").all(), start=1
-    ):
+    for idx, item in enumerate(items, start=1):
         pack_qty = item.product.pack_quantity or Decimal("1")
         unit_label = _product_unit_label(item.product)
         qty_label = f"{_int_qty(item.quantity)} {unit_label}"
         pack_info = _int_qty(pack_qty) if pack_qty > 1 else "1"
         unit_price = item.price / pack_qty if pack_qty > 0 else item.price
+        item_wh_name = item.warehouse.name if item.warehouse else loading.warehouse.name
+        name_html = (
+            f"{_esc(item.product.name)}<br/><font size='7' color='#475569'>"
+            f"Ombor: {_esc(item_wh_name)}</font>"
+            if multi_wh
+            else _esc(item.product.name)
+        )
         data.append([
             Paragraph(str(idx), st["cell"]),
-            Paragraph(_esc(item.product.name), st["cell"]),
+            Paragraph(name_html, st["cell"]),
             Paragraph(_esc(qty_label), st["cellr"]),
             Paragraph(_esc(pack_info), st["cellr"]),
             Paragraph(_esc(_money(item.price)), st["cellr"]),

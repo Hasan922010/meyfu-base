@@ -281,13 +281,23 @@
       - `app/router.tsx` & `ClientStatement.tsx` & `openBlob.ts` (`downloadBlob`) & `CompanySettingsForm.tsx` & `BackupsSection.tsx` & `DistributorCardPage.tsx` & `NewOrderPage.tsx` & `MyOrdersPage.tsx` & `NewSalePage.tsx` & `SaleProductList.tsx` & `DayCloseWizard.tsx` & `ReportsPage.tsx` & `AdminLayout.tsx`: barcha mobil/admin sahifalar lazy-load (`index` chunk `568.98 kB` -> `171.74 kB`), `ObjectURL` sizib chiqishi bartaraf etildi, `catch` + toast xato xabarlari va `useMemo` qo'shildi.
     - **Verifikatsiya:** `pytest` (**698 test**, 0 ogohlantirish), `ruff check --select F,B,DJ,I` (0 xato), `manage.py check` va `makemigrations --check` (0 drift), `tsc`, `eslint`, `vitest` (**67 fayl / 281 test**), `vite build`, `sync-frontend.sh --check` 100% muvaffaqiyatli.
 
+41. **Ko‘p Omborli Yuklama va «Yuklamaga yig‘ish» (`/ponytail`, `/agency-frontend-developer`, `/agency-backend-architect`):**
+    - **Backend (`LoadingItem.warehouse`, `loading.py`, `serializers.py`, `warehouse/views.py`, `pdf.py`, `orders/serializers.py`, `orders/views.py`, `orders/services/order.py`):**
+      - `LoadingItem` ga ixtiyoriy `warehouse` FK qo‘shildi (`0011_loadingitem_warehouse.py`); `send_loading`, `confirm_loading`, `cancel_loading` har bir qatorni `item.warehouse or loading.warehouse` bo‘yicha deterministik tartibda bandlaydi/chiqim qiladi/bekor qiladi va barcha tegishli omborlarga WS yuboradi.
+      - `LoadingItemSerializer` (`warehouse`, `warehouse_name`) va `LoadingSerializer` (`warehouse_names`) hamda `loading_to_pdf` ko‘p omborli qatorlarni ko‘rsatadigan qilindi.
+      - `LoadingFromOrdersSerializer`, `OrderViewSet.build_loading` va `build_loading_from_orders` `warehouses: UUID[]` hamda aniq `allocations` (`{product, warehouse, quantity}`) ni qabul qiladi; tanlangan omborlar bo‘yicha mavjud qoldiqqa ko‘ra avtomatik taqsimlaydi yoki qo‘lda bo‘lish imkonini beradi (`test_multi_warehouse_loading.py`).
+    - **Frontend (`OrdersPage.tsx`, `LoadingForm.tsx`, `ProductLineEditor.tsx`, `LoadingsTab.tsx`, `warehouse.ts`, `orders.ts`):**
+      - «Buyurtmalar → Yuklamaga yig‘ish» da bir nechta omborni bir vaqtda tanlash, har mahsulot uchun ombor bo‘yicha qoldiq va taqsimotni ko‘rish/tahrirlash hamda boshqa omborga bo‘lish qo‘shildi (`OrdersPage.test.tsx`).
+      - «Ombor → Yuklamalar → + Yuklama / Tahrirlash» da qo‘shimcha omborlar tanlash va har qatorda alohida ombor hamda qoldiq ko‘rsatkichidan chiqim qilish qo‘shildi (`LoadingsTab.test.tsx`).
+    - **Verifikatsiya:** `pytest` (**62 fayl / 701 test**), `ruff check --select F,B,DJ,I` (0 xato), `manage.py check` va `makemigrations --check` (`No changes detected`), `tsc`, `eslint`, `vitest` (**68 fayl / 283 test**), `vite build`, `sync-frontend.sh --check` 100% muvaffaqiyatli.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`61` fayl / `698` test)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`67` test fayli / `281` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`67` test fayli / `281` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`62` fayl / `701` test)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`68` test fayli / `283` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`68` test fayli / `283` test)
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)
 
