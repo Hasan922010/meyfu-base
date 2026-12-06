@@ -40,6 +40,8 @@ x-backend-env: &backend-env
   TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
   TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-MeyFuBot}
   TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+  TELEGRAM_CREDENTIAL_KEY_VERSION: ${TELEGRAM_CREDENTIAL_KEY_VERSION:-v1}
+  TELEGRAM_CREDENTIAL_KEYS: ${TELEGRAM_CREDENTIAL_KEYS:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   # Birinchi ishga tushirishda superuser yaratish uchun (keyin .env dan olib
   # tashlang). Bo'sh bo'lsa `ensure_superuser` hech narsa qilmaydi.

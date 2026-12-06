@@ -291,6 +291,11 @@
       - «Ombor → Yuklamalar → + Yuklama / Tahrirlash» da qo‘shimcha omborlar tanlash va har qatorda alohida ombor hamda qoldiq ko‘rsatkichidan chiqim qilish qo‘shildi (`LoadingsTab.test.tsx`).
     - **Verifikatsiya:** `pytest` (**62 fayl / 701 test**), `ruff check --select F,B,DJ,I` (0 xato), `manage.py check` va `makemigrations --check` (`No changes detected`), `tsc`, `eslint`, `vitest` (**68 fayl / 283 test**), `vite build`, `sync-frontend.sh --check` 100% muvaffaqiyatli.
 
+42. **Production Deploy Uchun `.env` va Docker Compose Moslashtirildi:**
+    - Ildiz `.env` fayli kuchli kriptografik kalitlar (`SECRET_KEY`, `POSTGRES_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `TELEGRAM_CREDENTIAL_KEYS`, `TELEGRAM_WEBHOOK_SECRET`, `HEALTH_DETAIL_TOKEN`) hamda `DATABASE_URL` bilan yaratildi (`chmod 600`, `.gitignore` orqali himoyalangan).
+    - `docker-compose.yml` da `TELEGRAM_CREDENTIAL_KEY_VERSION` va `TELEGRAM_CREDENTIAL_KEYS` `x-backend-env` ga qo‘shildi, `.env.example` esa `DATABASE_URL`, `TELEGRAM_CREDENTIAL_KEYS` va tirnoqlangan `DJANGO_SUPERUSER_NAME` bilan yangilandi.
+    - `docker compose config --quiet` va `DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy --fail-level ERROR` 0 xato bilan o‘tdi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
