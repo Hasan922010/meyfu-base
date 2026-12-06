@@ -78,8 +78,12 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
+          if ! ssh-keygen -y -f ~/.ssh/id_deploy >/dev/null 2>&1; then
+            echo "VPS_SSH_KEY formati noto'g'ri: serverdagi ~/.ssh/github_actions_deploy faylini BEGIN/END qatorlari bilan to'liq kiriting."
+            exit 1
+          fi
           ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
       - name: Sync application files to VPS (/opt/meyfu)
@@ -97,12 +101,12 @@ jobs:
             --exclude '.agents/' \
             --exclude '**/__pycache__/' \
             --exclude '.pytest_cache/' \
-            -e "ssh -i ~/.ssh/id_deploy -p $VPS_PORT" \
+            -e "ssh -i ~/.ssh/id_deploy -p $VPS_PORT -o BatchMode=yes -o IdentitiesOnly=yes" \
             ./ "$VPS_USER@$VPS_HOST:/opt/meyfu/"
 
       - name: Rebuild containers & verify live health
         run: |
-          ssh -i ~/.ssh/id_deploy -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" '
+          ssh -i ~/.ssh/id_deploy -p "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" '
             set -e
             cd /opt/meyfu
             docker compose up -d --build --remove-orphans
