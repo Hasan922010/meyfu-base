@@ -110,6 +110,17 @@ describe('refresh token rotatsiyasi (UX: har ~30 daqiqada logout)', () => {
       expect(useAuthStore.getState().refresh).toBeNull();
       expect(assign).toHaveBeenCalledWith('/login');
     });
+
+    it('refresh 404 qaytarsa ham (masalan o‘chirilgan foydalanuvchi) sessiya tozalanadi', async () => {
+      const err = new AxiosError('Not Found', 'ERR_BAD_REQUEST');
+      err.response = { data: {}, status: 404, statusText: '', headers: {}, config: {} as never };
+      refreshFailsWith(err);
+
+      await expect(api.get('/x')).rejects.toBeInstanceOf(AxiosError);
+
+      expect(useAuthStore.getState().refresh).toBeNull();
+      expect(assign).toHaveBeenCalledWith('/login');
+    });
   });
 
   describe('Ikki tab — refresh token rotatsiyasi', () => {

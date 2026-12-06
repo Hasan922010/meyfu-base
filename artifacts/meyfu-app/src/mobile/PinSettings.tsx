@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react';
 
-import { clearPin, hasPin, isValidPin, setPin } from '@/shared/lib/pinLock';
+import { clearPin, hasPin, isPinSupported, isValidPin, setPin } from '@/shared/lib/pinLock';
 import { useAuthStore } from '@/shared/store/authStore';
 
 /** Profil: tez kirish uchun PIN o'rnatish / o'chirish (faqat shu qurilmada). */
@@ -13,14 +13,19 @@ export function PinSettings(): ReactElement | null {
 
   if (!userId) return null;
   const id = userId;
+  const supported = isPinSupported();
   const mismatch = repeat !== '' && pin !== repeat;
 
   async function save(): Promise<void> {
-    await setPin(id, pin);
-    setEnabled(true);
-    setPinValue('');
-    setRepeat('');
-    setMessage('PIN o‘rnatildi. Endi ilova PIN bilan ochiladi.');
+    try {
+      await setPin(id, pin);
+      setEnabled(true);
+      setPinValue('');
+      setRepeat('');
+      setMessage('PIN o‘rnatildi. Endi ilova PIN bilan ochiladi.');
+    } catch {
+      setMessage('PIN qulfi bu ulanishda ishlamaydi (HTTPS talab qilinadi).');
+    }
   }
 
   return (
@@ -64,9 +69,14 @@ export function PinSettings(): ReactElement | null {
             onChange={(e) => setRepeat(e.target.value.replace(/\D/g, ''))}
           />
           {mismatch && <p className="text-xs text-danger">PIN'lar bir xil emas.</p>}
+          {!supported && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Tez PIN faqat xavfsiz HTTPS ulanishda ishlaydi.
+            </p>
+          )}
           <button
             className="btn-brand w-full"
-            disabled={!isValidPin(pin) || pin !== repeat}
+            disabled={!supported || !isValidPin(pin) || pin !== repeat}
             onClick={() => void save()}
           >
             PIN o‘rnatish

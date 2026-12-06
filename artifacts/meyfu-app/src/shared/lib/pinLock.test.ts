@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_ATTEMPTS,
   clearPin,
   hasPin,
+  isPinSupported,
   isUnlocked,
   isValidPin,
   lock,
@@ -64,5 +65,14 @@ describe('pinLock — qurilmadagi PIN qulfi', () => {
 
     expect(hasPin(USER)).toBe(false);
     expect(await verifyPin(USER, 'anything')).toBe(true);
+  });
+
+  it('HTTP kontekstda (crypto.subtle yo‘q) isPinSupported false qaytaradi', () => {
+    vi.stubGlobal('crypto', { subtle: undefined });
+    try {
+      expect(isPinSupported()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

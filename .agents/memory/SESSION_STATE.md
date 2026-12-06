@@ -314,13 +314,20 @@
     - Schema taqqoslash (`information_schema.columns` va `pg_indexes`) 100% mos (`0` farq) chiqqanidan so‘ng qolgan `70` ta Django migratsiya yozuvi `migrate --fake` orqali sinxronlandi (`makemigrations --check --dry-run`: `No changes detected`), avvalgi baza `/opt/meyfu/backups/pre-neon-restore.sql` ga saqlanib `meyfu_staging` -> `meyfu` (`ALTER DATABASE RENAME`) qilindi va `_system` sxemasi tozalandi.
     - Jonli natija: `13` foydalanuvchi, `118` faol mahsulot, `421` faol mijoz, `163` buyurtma, `121` sotuv, `610` qarz, `3` faol ombor, `142` ombor qoldig‘i, `48` yuklama tiklandi; `http://51.161.176.221/api/v1/health/` → `200 OK`. `check_integrity` Neonning o‘zidan kelgan tarixiy 19 ta jurnal farqini (10 mashina qoldig‘i, 1 kassa, 8 eski buyurtma `ZAK-2026-00004..00011`) ko‘rsatdi.
 
+46. **`/ponytail-audit` Bo'yicha Topilgan Server va Runtime Kamchiliklari Tuzatildi:**
+    - **MinIO S3 Tashqi Proxy (`backend/apps/core/storage.py`, `base.py`, `docker/nginx/nginx.conf`, `docker-compose.yml`):** `ProxiedS3Storage` (`AWS_S3_PUBLIC_PREFIX=/s3`) + Nginx `location /s3/` (`Host minio:9000`) bilan imzolangan media havolalari brauzerdan `200 OK`, imzosiz so‘rovlar `403` bo‘ladigan qilindi (`test_storage_proxy.py`).
+    - **JWT Refresh `404` Tsikli (`backend/apps/users/views.py`, `frontend/src/shared/api/client.ts`):** `RefreshView` da `ObjectDoesNotExist` → `401 InvalidToken`, `isRefreshRejected` da esa `404` ham `/login` ga chiqarib yuboradigan qilindi (`test_auth.py`, `client.refresh.test.ts`).
+    - **HTTP PIN Himoyasi (`frontend/src/shared/lib/pinLock.ts`, `PinSettings.tsx`):** `isPinSupported()` (`crypto.subtle`) tekshiruvi qo‘shilib, HTTP da PIN o‘rnatish xavfsiz xabar bilan cheklandi (`pinLock.test.ts`).
+    - **Backup, Restart, Security Headers, Gzip, Swap, `LOGIN_URL`:** `backup` konteyneri dublikati olib tashlanib (`Celery scheduled_backup_task` → haqiqiy `db_20261206_134355.sql.gz` 1.03 MB + `.meta.json` tasdiqlandi), `scripts/backup.sh` atomik qilindi; barcha servislarga `restart: unless-stopped` va Redis `--maxmemory 256mb --maxmemory-policy noeviction` qo‘shildi; Nginx da `gzip` va `X-Frame-Options`/`nosniff`/`Referrer-Policy` headerlari yoqildi; `LOGIN_URL` → `/api/django-admin/login/` qilindi; VPS da `2 GiB` `/swapfile` yoqildi.
+    - **Verifikatsiya:** `pytest` (**704/704**), `ruff` (0 xato), `eslint` & `tsc -b` & `vite build` (0 xato), `vitest` (**69 fayl / 286 test**), `sync-frontend.sh --check` OK; VPS jonli testlarda barchasi tasdiqlandi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`701` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `284` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `284` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`704` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `286` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `286` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

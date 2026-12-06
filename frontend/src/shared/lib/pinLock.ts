@@ -55,7 +55,7 @@ function write(userId: string, value: Stored | null): void {
 }
 
 export function isPinSupported(): boolean {
-  return typeof globalThis !== 'undefined' && Boolean(globalThis.isSecureContext && globalThis.crypto?.subtle);
+  return typeof globalThis !== 'undefined' && Boolean(globalThis.crypto?.subtle);
 }
 
 export function isValidPin(pin: string): boolean {

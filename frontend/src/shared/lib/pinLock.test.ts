@@ -68,7 +68,7 @@ describe('pinLock — qurilmadagi PIN qulfi', () => {
   });
 
   it('HTTP kontekstda (crypto.subtle yo‘q) isPinSupported false qaytaradi', () => {
-    vi.stubGlobal('isSecureContext', false);
+    vi.stubGlobal('crypto', { subtle: undefined });
     try {
       expect(isPinSupported()).toBe(false);
     } finally {
