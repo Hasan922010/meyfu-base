@@ -17,7 +17,7 @@ name: meyfu
 
 x-backend-env: &backend-env
   DJANGO_SETTINGS_MODULE: config.settings.prod
-  NUM_PROXIES: "1"  # nginx ortida (audit SEC-104)
+  NUM_PROXIES: ${NUM_PROXIES:-1}  # nginx (1) yoki caddy+nginx (2) ortida (audit SEC-104)
   USE_HTTPS: ${USE_HTTPS:-True}
   SECRET_KEY: ${SECRET_KEY:-}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
@@ -171,7 +171,7 @@ services:
       - static:/app/staticfiles:ro
       - media:/app/media:ro
     ports:
-      - "${HTTP_PORT:-80}:80"
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
     depends_on:
       - web
       - minio

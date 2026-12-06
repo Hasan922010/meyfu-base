@@ -4,7 +4,7 @@
 - **Server:** `ubuntu@51.161.176.221` (Ubuntu 26.04 LTS `Resolute Raccoon`, x86_64, 7.6 GiB RAM)
 - **Deploy Path:** `/opt/meyfu` (`.env` permissions `600`, server SSH password lines stripped)
 - **Runtime:** Docker `29.1.3` + Docker Compose `v2.40.3`, UFW enabled (`OpenSSH`, `80/tcp`, `443/tcp`)
-- **Live URL (HTTP):** `http://51.161.176.221`
+- **Live URL (HTTP):** `http://51.161.176.221` (Caddy `:80/:443` -> Docker Nginx `127.0.0.1:8080`, domen `meyfubase.uz` / `www.meyfubase.uz` DNS ulangach avtomatik HTTPS)
 - **Django Admin URL:** `http://51.161.176.221/api/django-admin/` (`ADMIN_URL=api/django-admin/`)
 
 ## 2. Changes Applied for Production Docker Deploy
@@ -38,10 +38,14 @@
    ssh ubuntu@51.161.176.221 "cd /opt/meyfu && docker compose exec web python manage.py createsuperuser"
    ```
 2. **Point Domain DNS to VPS:**
-   - `A` record: `meyfu-base.uz` -> `51.161.176.221`
-   - `CNAME` record: `www.meyfu-base.uz` -> `meyfu-base.uz`
-3. **Enable TLS / HTTPS Once DNS Propagates:**
-   - Terminate TLS (host Nginx/Caddy + Certbot on port `443` forwarding to `nginx`, or mount Let's Encrypt certs into `nginx` on port `443`), then set `USE_HTTPS=True` in `/opt/meyfu/.env` and restart backend services:
+   - `A` record: `meyfubase.uz` -> `51.161.176.221`
+   - `A` (yoki `CNAME`) record: `www.meyfubase.uz` -> `51.161.176.221` (yoki `meyfubase.uz`)
+3. **Reload Caddy & Enable Strict `USE_HTTPS=True` Once DNS Propagates:**
+   - Caddy `/etc/caddy/Caddyfile` allaqachon `meyfubase.uz, www.meyfubase.uz` uchun avtomatik Let's Encrypt HTTPS ga sozlangan. DNS tarqalgach:
+     ```bash
+     ssh ubuntu@51.161.176.221 "sudo systemctl reload caddy"
+     ```
+     So‘ng `https://meyfubase.uz` ochilganini tekshirib `/opt/meyfu/.env` da `USE_HTTPS=True` qo‘ying va backendni qayta ishga tushiring:
      ```bash
      cd /opt/meyfu && docker compose up -d --force-recreate web worker beat
      ```

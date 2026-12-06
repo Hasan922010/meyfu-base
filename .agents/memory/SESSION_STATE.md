@@ -321,6 +321,11 @@
     - **Backup, Restart, Security Headers, Gzip, Swap, `LOGIN_URL`:** `backup` konteyneri dublikati olib tashlanib (`Celery scheduled_backup_task` → haqiqiy `db_20261206_134355.sql.gz` 1.03 MB + `.meta.json` tasdiqlandi), `scripts/backup.sh` atomik qilindi; barcha servislarga `restart: unless-stopped` va Redis `--maxmemory 256mb --maxmemory-policy noeviction` qo‘shildi; Nginx da `gzip` va `X-Frame-Options`/`nosniff`/`Referrer-Policy` headerlari yoqildi; `LOGIN_URL` → `/api/django-admin/login/` qilindi; VPS da `2 GiB` `/swapfile` yoqildi.
     - **Verifikatsiya:** `pytest` (**704/704**), `ruff` (0 xato), `eslint` & `tsc -b` & `vite build` (0 xato), `vitest` (**69 fayl / 286 test**), `sync-frontend.sh --check` OK; VPS jonli testlarda barchasi tasdiqlandi.
 
+47. **`meyfubase.uz` Domeni va Caddy Avtomatik HTTPS Reverse Proxy Sozlandi:**
+    - `.env` va `/opt/meyfu/.env` da `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` ga `meyfubase.uz` va `www.meyfubase.uz` qo‘shildi (`HTTP_BIND=127.0.0.1`, `HTTP_PORT=8080`, `NUM_PROXIES=2`).
+    - `docker/nginx/nginx.conf` da `server_name meyfubase.uz www.meyfubase.uz _;` va `map $http_x_forwarded_proto $proxy_proto` qo‘shilib, tashqi TLS proxy (`https`) sxemasi saqlanadigan qilindi; `docker-compose.yml` da `${HTTP_BIND:-0.0.0.0}` va `${NUM_PROXIES:-1}` parametrlashtirildi.
+    - VPS da `caddy` (`2.6.2-14`) `:80/:443` ga o‘rnatilib `/etc/caddy/Caddyfile` sozlandi (`http://51.161.176.221` va `meyfubase.uz, www.meyfubase.uz` -> `127.0.0.1:8080`). DNS tarqalgach avtomatik SSL olinadi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
@@ -339,7 +344,7 @@
 Yangi seansda foydalanuvchi aniq topshiriq bermasa yoki "qayerdan davom etamiz?" deb so'rasa, quyidagi ustuvor yo'nalishlar bo'yicha davom etiladi:
 
 1. **Production VPS (`51.161.176.221`) Post-Deploy Sozlash (`replica/deploy.md`):**
-   - `meyfu-base.uz` va `www.meyfu-base.uz` DNS yozuvlarini `51.161.176.221` ga yo‘naltirish hamda SSL/TLS (443) ulab, `/opt/meyfu/.env` da `USE_HTTPS=True` yoqish.
+   - `meyfubase.uz` va `www.meyfubase.uz` DNS `A` yozuvlarini `51.161.176.221` ga yo‘naltirish, `sudo systemctl reload caddy` orqali avtomatik SSL olish va `/opt/meyfu/.env` da `USE_HTTPS=True` yoqish.
 2. **GitHub Auto-Deploy Secretlarini Kiritish va Push (`deploy.yml`):**
    - GitHub repo `Settings -> Secrets and variables -> Actions` ga `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (`~/.ssh/github_actions_deploy`) ni qo'shib `.github/workflows/deploy.yml` ni `main` ga push qilish.
 3. **Production Pilot va Real Qurilma Sinovlari (`docs/pilot.md`):**
