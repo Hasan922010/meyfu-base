@@ -129,7 +129,14 @@ CACHES = {
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [REDIS_URL]},
+        "CONFIG": {
+            "hosts": [{
+                "address": REDIS_URL,
+                # channels_redis brpop_timeout=5s; redis-py 8.x default socket_timeout=5s dan katta bo'lsin
+                "socket_timeout": 15,
+                "socket_connect_timeout": 5,
+            }],
+        },
     }
 }
 

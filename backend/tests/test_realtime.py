@@ -210,3 +210,12 @@ def test_check_overdue_debts_branch_scoped_and_uses_business_date(distributor):
     assert Notification.objects.filter(user=bm_a, type="debt.overdue").exists()
     assert not Notification.objects.filter(user=bm_b, type="debt.overdue").exists()
 
+
+def test_prod_redis_channel_layer_socket_timeout_exceeds_brpop_timeout():
+    from channels_redis.core import RedisChannelLayer
+
+    from config.settings import base
+
+    host_cfg = base.CHANNEL_LAYERS["default"]["CONFIG"]["hosts"][0]
+    assert host_cfg["socket_timeout"] > RedisChannelLayer.brpop_timeout
+
