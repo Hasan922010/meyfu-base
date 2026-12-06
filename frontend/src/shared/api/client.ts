@@ -34,10 +34,10 @@ type RefreshResult = { access: string } | { access: null; sessionEnded: boolean 
 
 let refreshPromise: Promise<RefreshResult> | null = null;
 
-/** Server refresh tokenni rad etdimi (muddati o'tgan, qora ro'yxatda, noto'g'ri)? */
+/** Server refresh tokenni rad etdimi (muddati o'tgan, qora ro'yxatda, foydalanuvchi o'chirilgan)? */
 function isRefreshRejected(err: unknown): boolean {
   const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-  return status === 401 || status === 400;
+  return status === 401 || status === 400 || status === 404;
 }
 
 /**

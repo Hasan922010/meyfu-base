@@ -88,3 +88,16 @@ def test_websocket_ticket_requires_auth_and_has_short_expiry(auth_api):
 
     unauthenticated = auth_api.__class__()
     assert unauthenticated.post("/api/v1/auth/ws-ticket/").status_code == 401
+
+
+@pytest.mark.django_db
+def test_refresh_returns_401_when_user_deleted(api, distributor):
+    refresh_token = str(RefreshToken.for_user(distributor))
+    distributor.delete()
+    resp = api.post(
+        "/api/v1/auth/refresh/",
+        {"refresh": refresh_token},
+        format="json",
+    )
+    assert resp.status_code == 401
+    assert resp.data["error"]["code"] == "NOT_AUTHENTICATED"

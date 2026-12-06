@@ -32,6 +32,7 @@ x-backend-env: &backend-env
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?AWS_SECRET_ACCESS_KEY is required}
   AWS_STORAGE_BUCKET_NAME: ${AWS_STORAGE_BUCKET_NAME:-meyfu-media}
   AWS_S3_ENDPOINT_URL: ${AWS_S3_ENDPOINT_URL:-http://minio:9000}
+  AWS_S3_PUBLIC_PREFIX: ${AWS_S3_PUBLIC_PREFIX:-/s3}
   SENTRY_DSN: ${SENTRY_DSN:-}
   SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
   ADMIN_EMAILS: ${ADMIN_EMAILS:-}
@@ -59,6 +60,7 @@ x-backend-build: &backend-build
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-meyfu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -73,7 +75,8 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: redis-server --appendonly yes
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
       - redisdata:/data
     healthcheck:
@@ -84,6 +87,7 @@ services:
 
   minio:
     image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
@@ -116,6 +120,7 @@ services:
 
   web:
     build: *backend-build
+    restart: unless-stopped
     command: daphne -b 0.0.0.0 -p 8000 config.asgi:application
     environment:
       <<: *backend-env
@@ -134,6 +139,7 @@ services:
 
   worker:
     build: *backend-build
+    restart: unless-stopped
     command: celery -A config worker -l info
     environment:
       <<: *backend-env
@@ -147,6 +153,7 @@ services:
 
   beat:
     build: *backend-build
+    restart: unless-stopped
     command: celery -A config beat -l info
     environment:
       <<: *backend-env
@@ -155,26 +162,11 @@ services:
       - web
       - redis
 
-  backup:
-    image: postgres:16-alpine
-    environment:
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER:-meyfu}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      PGDATABASE: ${POSTGRES_DB:-meyfu}
-      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
-    volumes:
-      - ./scripts:/scripts:ro
-      - backups:/backups
-    entrypoint: ["/bin/sh", "/scripts/backup-cron.sh"]
-    depends_on:
-      db:
-        condition: service_healthy
-
   nginx:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
+    restart: unless-stopped
     volumes:
       - static:/app/staticfiles:ro
       - media:/app/media:ro
@@ -182,6 +174,7 @@ services:
       - "${HTTP_PORT:-80}:80"
     depends_on:
       - web
+      - minio
 
 volumes:
   pgdata:

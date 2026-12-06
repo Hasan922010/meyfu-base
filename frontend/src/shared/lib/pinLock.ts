@@ -21,6 +21,9 @@ function fromB64(s: string): Uint8Array {
 }
 
 async function derive(pin: string, salt: Uint8Array): Promise<string> {
+  if (!isPinSupported()) {
+    throw new Error('PIN qulfi faqat xavfsiz HTTPS ulanishda ishlaydi.');
+  }
   const key = await crypto.subtle.importKey(
     'raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'],
   );
@@ -49,6 +52,10 @@ function write(userId: string, value: Stored | null): void {
   } catch {
     // saqlash yopiq — PIN qulfi ishlamaydi, oddiy parol bilan kirish qoladi
   }
+}
+
+export function isPinSupported(): boolean {
+  return typeof globalThis !== 'undefined' && Boolean(globalThis.isSecureContext && globalThis.crypto?.subtle);
 }
 
 export function isValidPin(pin: string): boolean {

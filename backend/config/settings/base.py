@@ -283,6 +283,8 @@ CORS_ALLOW_HEADERS = (*default_headers, "x-device-id")
 
 # --- Admin URL (audit CFG-003) — standart /admin/ ni sozlanadigan qilish ---
 ADMIN_URL = env("ADMIN_URL", default="admin/")
+LOGIN_URL = f"/{ADMIN_URL}login/"
+LOGIN_REDIRECT_URL = f"/{ADMIN_URL}"
 
 # --- /health/ to'liq tafsiloti uchun token (audit SEC-005). Bo'sh — faqat auth. ---
 HEALTH_DETAIL_TOKEN = env("HEALTH_DETAIL_TOKEN", default="")
@@ -364,15 +366,17 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- S3 / MinIO ---
 USE_S3 = env("USE_S3")
+AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default="")
+AWS_S3_PUBLIC_PREFIX = env("AWS_S3_PUBLIC_PREFIX", default="")
 if USE_S3:
     STORAGES = {
         "default": {
-            "BACKEND": "storages.backends.s3.S3Storage",
+            "BACKEND": "apps.core.storage.ProxiedS3Storage",
             "OPTIONS": {
                 "access_key": env("AWS_ACCESS_KEY_ID"),
                 "secret_key": env("AWS_SECRET_ACCESS_KEY"),
                 "bucket_name": env("AWS_STORAGE_BUCKET_NAME"),
-                "endpoint_url": env("AWS_S3_ENDPOINT_URL"),
+                "endpoint_url": AWS_S3_ENDPOINT_URL,
                 "custom_domain": env("AWS_S3_CUSTOM_DOMAIN", default=None),
                 "file_overwrite": False,
                 "querystring_auth": True,
