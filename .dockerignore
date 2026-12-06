@@ -1,0 +1,12 @@
+.git
+.venv
+**/.venv
+**/node_modules
+frontend/dist
+*.sqlite3
+backups/
+artifacts/
+.env
+.agents/
+docs/
+replica/

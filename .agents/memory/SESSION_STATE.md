@@ -294,15 +294,23 @@
 42. **Production Deploy Uchun `.env` va Docker Compose Moslashtirildi:**
     - Ildiz `.env` fayli kuchli kriptografik kalitlar (`SECRET_KEY`, `POSTGRES_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `TELEGRAM_CREDENTIAL_KEYS`, `TELEGRAM_WEBHOOK_SECRET`, `HEALTH_DETAIL_TOKEN`) hamda `DATABASE_URL` bilan yaratildi (`chmod 600`, `.gitignore` orqali himoyalangan).
     - `docker-compose.yml` da `TELEGRAM_CREDENTIAL_KEY_VERSION` va `TELEGRAM_CREDENTIAL_KEYS` `x-backend-env` ga qo‘shildi, `.env.example` esa `DATABASE_URL`, `TELEGRAM_CREDENTIAL_KEYS` va tirnoqlangan `DJANGO_SUPERUSER_NAME` bilan yangilandi.
-    - `docker compose config --quiet` va `DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy --fail-level ERROR` 0 xato bilan o‘tdi.
+
+43. **VPS Serverga Production Deploy Qilindi (`51.161.176.221`, `/opt/meyfu`, `replica/deploy.md`):**
+    - `docker/nginx/Dockerfile`, `.dockerignore`, `docker/nginx/nginx.conf` va `docker-compose.yml` orqali React SPA (`frontend/`) Nginx konteynerida multi-stage build bilan `/`, `/api/` va `/ws/` uchun sozlandi; `ADMIN_URL=api/django-admin/` etib belgilandi.
+    - `backend/config/settings/prod.py` ga `USE_HTTPS` bayrog'i qo'shildi (`USE_HTTPS=False` hozircha HTTP IP `http://51.161.176.221` uchun; domen DNS va TLS ulangach `True` qilinadi).
+    - Docker Hub `minio/minio` va `minio/mc` tasvirlari yopilgani sababli `docker-compose.yml` da `cgr.dev/chainguard/minio:latest` va `pgsty/mc:latest` ishlatildi.
+    - Ubuntu 26.04 LTS serverda (`51.161.176.221`) Docker `29.1.3`, Docker Compose `v2.40.3`, UFW (`OpenSSH`, `80/tcp`, `443/tcp`) o'rnatildi, `/opt/meyfu` ga tozalangan `.env` (`600`) yuklandi, stack ishga tushirildi va `seed_base` bajarildi.
+    - Jonli HTTP endpointlar (`http://51.161.176.221/`, `/login`, `/api/v1/health/`, `/api/django-admin/login/`, `/static/admin/css/base.css`) HTTP 200 bilan tasdiqlandi.
+    - Post-edit verifikatsiya: `pytest` (**701/701**), `ruff` (0 xato), `vitest` (**68 fayl / 283 test**), `eslint` & `vite build` (0 xato), `sync-frontend.sh --check` OK.
 
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`62` fayl / `701` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`701` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`68` test fayli / `283` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`68` test fayli / `283` test)
+- **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)
 
@@ -312,13 +320,16 @@
 
 Yangi seansda foydalanuvchi aniq topshiriq bermasa yoki "qayerdan davom etamiz?" deb so'rasa, quyidagi ustuvor yo'nalishlar bo'yicha davom etiladi:
 
-1. **O'zgarishlarni Commit/Push Qilish va Replit Publish:**
-   - Git staging (`git add -A`) bilan kerakli o'zgarishlarni (`frontend/`, `artifacts/`, `backend/`, `.gitignore`, `.agents/memory/`) toza commit qilish.
+1. **Production VPS (`51.161.176.221`) Post-Deploy Sozlash (`replica/deploy.md`):**
+   - Interaktiv `createsuperuser` (`docker compose exec web python manage.py createsuperuser`) orqali ilk bosh admin yaratish;
+   - `meyfu-base.uz` va `www.meyfu-base.uz` DNS yozuvlarini `51.161.176.221` ga yo‘naltirish hamda SSL/TLS (443) ulab, `/opt/meyfu/.env` da `USE_HTTPS=True` yoqish.
+2. **O'zgarishlarni Commit/Push Qilish va Replit Publish:**
+   - Git staging (`git add -A`) bilan kerakli o'zgarishlarni (`frontend/`, `artifacts/`, `backend/`, `docker/`, `docker-compose.yml`, `.dockerignore`, `replica/deploy.md`, `.agents/memory/`) toza commit qilish.
    - `frontend/` o'zgarganda har doim `bash scripts/sync-frontend.sh --sync` va `--check` bajarish.
-2. **Production Pilot va Real Qurilma Sinovlari (`docs/pilot.md`):**
+3. **Production Pilot va Real Qurilma Sinovlari (`docs/pilot.md`):**
    - Android Chrome'da Web Bluetooth termal printer (`ESC/POS` 58/80mm) sinovi;
    - Buxgalter bilan 1C XML/CSV import formatini yakuniy tasdiqlash;
-   - `meyfu-base.uz` domeniga production deploy (PostgreSQL, Redis/Celery, Anthropic OCR, SSL/DNS tekshiruvi).
+   - Anthropic API kaliti (OCR kerak bo‘lsa) va Telegram bot tokenini sozlash.
 
 ---
 
