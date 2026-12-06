@@ -304,6 +304,10 @@
     - HTTP nosekur kontekstda (`http://51.161.176.221`) `crypto.randomUUID()` yo'qligi sabab yuzaga kelgan login/outbox xatosi `frontend/src/shared/lib/uuid.ts` (`generateUuid`: `crypto.randomUUID` -> `crypto.getRandomValues` RFC-4122 v4 fallback) orqali `device.ts` va `outbox.ts` da tuzatildi, `uuid.test.ts` qo'shildi hamda VPS Nginx/frontend qayta deploy qilindi.
     - Post-edit verifikatsiya: `pytest` (**701/701**), `ruff` (0 xato), `vitest` (**69 fayl / 284 test**), `eslint` & `tsc -b` & `vite build` (0 xato), `sync-frontend.sh --sync` & `--check` OK.
 
+44. **GitHub Actions Orqali VPS ga Avtomatik Deploy (`deploy.yml`):**
+    - `.github/workflows/deploy.yml` yaratildi: `main` branchga har `push` qilinganda (`verify` bosqichidan keyin) `rsync` bilan `/opt/meyfu` ni yangilaydi (`.env`, `backups/`, `*.sql`, `*.sqlite3` saqlab qolinadi), `docker compose up -d --build --remove-orphans` bajaradi va `http://127.0.0.1/api/v1/health/` ni tekshiradi.
+    - VPS da maxsus SSH deploy kaliti (`/home/ubuntu/.ssh/github_actions_deploy`) yaratilib `~/.ssh/authorized_keys` ga qo'shildi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
@@ -322,11 +326,9 @@
 Yangi seansda foydalanuvchi aniq topshiriq bermasa yoki "qayerdan davom etamiz?" deb so'rasa, quyidagi ustuvor yo'nalishlar bo'yicha davom etiladi:
 
 1. **Production VPS (`51.161.176.221`) Post-Deploy Sozlash (`replica/deploy.md`):**
-   - Interaktiv `createsuperuser` (`docker compose exec web python manage.py createsuperuser`) orqali ilk bosh admin yaratish;
    - `meyfu-base.uz` va `www.meyfu-base.uz` DNS yozuvlarini `51.161.176.221` ga yo‘naltirish hamda SSL/TLS (443) ulab, `/opt/meyfu/.env` da `USE_HTTPS=True` yoqish.
-2. **O'zgarishlarni Commit/Push Qilish va Replit Publish:**
-   - Git staging (`git add -A`) bilan kerakli o'zgarishlarni (`frontend/`, `artifacts/`, `backend/`, `docker/`, `docker-compose.yml`, `.dockerignore`, `replica/deploy.md`, `.agents/memory/`) toza commit qilish.
-   - `frontend/` o'zgarganda har doim `bash scripts/sync-frontend.sh --sync` va `--check` bajarish.
+2. **GitHub Auto-Deploy Secretlarini Kiritish va Push (`deploy.yml`):**
+   - GitHub repo `Settings -> Secrets and variables -> Actions` ga `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (`~/.ssh/github_actions_deploy`) ni qo'shib `.github/workflows/deploy.yml` ni `main` ga push qilish.
 3. **Production Pilot va Real Qurilma Sinovlari (`docs/pilot.md`):**
    - Android Chrome'da Web Bluetooth termal printer (`ESC/POS` 58/80mm) sinovi;
    - Buxgalter bilan 1C XML/CSV import formatini yakuniy tasdiqlash;
