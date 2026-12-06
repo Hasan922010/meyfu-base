@@ -1,3 +1,4 @@
+import { generateUuid } from '@/shared/lib/uuid';
 import { useAuthStore } from '@/shared/store/authStore';
 
 import { db, type OutboxOp, type OutboxType } from './db';
@@ -17,7 +18,7 @@ function isMine(op: OutboxOp): boolean {
 }
 
 export function newUuid(): string {
-  return crypto.randomUUID();
+  return generateUuid();
 }
 
 export async function enqueue(

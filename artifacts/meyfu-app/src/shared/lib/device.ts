@@ -1,3 +1,5 @@
+import { generateUuid } from './uuid';
+
 // Qurilma identifikatori — Sync log'da "qaysi telefondan" ko'rinishi uchun (audit FE-107).
 // Faqat tasodifiy UUID: shaxsiy ma'lumot yoki qurilma barmoq izi emas (CLAUDE.md 8).
 
@@ -9,12 +11,12 @@ export function deviceId(): string {
   try {
     memo = localStorage.getItem(KEY);
     if (!memo) {
-      memo = crypto.randomUUID();
+      memo = generateUuid();
       localStorage.setItem(KEY, memo);
     }
   } catch {
     // storage yopiq (private rejim) — sessiya davomida bitta ID
-    memo = memo ?? crypto.randomUUID();
+    memo = memo ?? generateUuid();
   }
   return memo;
 }

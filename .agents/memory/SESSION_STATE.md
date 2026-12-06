@@ -301,15 +301,16 @@
     - Docker Hub `minio/minio` va `minio/mc` tasvirlari yopilgani sababli `docker-compose.yml` da `cgr.dev/chainguard/minio:latest` va `pgsty/mc:latest` ishlatildi.
     - Ubuntu 26.04 LTS serverda (`51.161.176.221`) Docker `29.1.3`, Docker Compose `v2.40.3`, UFW (`OpenSSH`, `80/tcp`, `443/tcp`) o'rnatildi, `/opt/meyfu` ga tozalangan `.env` (`600`) yuklandi, stack ishga tushirildi va `seed_base` bajarildi.
     - Jonli HTTP endpointlar (`http://51.161.176.221/`, `/login`, `/api/v1/health/`, `/api/django-admin/login/`, `/static/admin/css/base.css`) HTTP 200 bilan tasdiqlandi.
-    - Post-edit verifikatsiya: `pytest` (**701/701**), `ruff` (0 xato), `vitest` (**68 fayl / 283 test**), `eslint` & `vite build` (0 xato), `sync-frontend.sh --check` OK.
+    - HTTP nosekur kontekstda (`http://51.161.176.221`) `crypto.randomUUID()` yo'qligi sabab yuzaga kelgan login/outbox xatosi `frontend/src/shared/lib/uuid.ts` (`generateUuid`: `crypto.randomUUID` -> `crypto.getRandomValues` RFC-4122 v4 fallback) orqali `device.ts` va `outbox.ts` da tuzatildi, `uuid.test.ts` qo'shildi hamda VPS Nginx/frontend qayta deploy qilindi.
+    - Post-edit verifikatsiya: `pytest` (**701/701**), `ruff` (0 xato), `vitest` (**69 fayl / 284 test**), `eslint` & `tsc -b` & `vite build` (0 xato), `sync-frontend.sh --sync` & `--check` OK.
 
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
 - **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`701` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`68` test fayli / `283` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`68` test fayli / `283` test)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `284` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `284` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)
