@@ -308,6 +308,12 @@
     - `.github/workflows/deploy.yml` yaratildi: `main` branchga har `push` qilinganda (`verify` bosqichidan keyin) `rsync` bilan `/opt/meyfu` ni yangilaydi (`.env`, `backups/`, `*.sql`, `*.sqlite3` saqlab qolinadi), `docker compose up -d --build --remove-orphans` bajaradi va `http://127.0.0.1/api/v1/health/` ni tekshiradi.
     - VPS da maxsus SSH deploy kaliti (`/home/ubuntu/.ssh/github_actions_deploy`) yaratilib `~/.ssh/authorized_keys` ga qo'shildi.
 
+45. **Neon PostgreSQL Ma'lumotlar Bazasi VPS (`51.161.176.221`) Serverga Tiklandi:**
+    - Neon (`ep-curly-hall-b3mg8iap`) bazasidan `pg_dump` orqali `backups/neon-production.sql` (`3.9 MB`, `24 028` qator) yuklab olindi.
+    - PostgreSQL 16 mosligi uchun `pg_dump 18` direktivalari (`\restrict`, `\unrestrict`, `SET transaction_timeout = 0;`) tozalanib, avval `meyfu_staging` bazasida `-v ON_ERROR_STOP=1` bilan tekshirildi.
+    - Schema taqqoslash (`information_schema.columns` va `pg_indexes`) 100% mos (`0` farq) chiqqanidan so‘ng qolgan `70` ta Django migratsiya yozuvi `migrate --fake` orqali sinxronlandi (`makemigrations --check --dry-run`: `No changes detected`), avvalgi baza `/opt/meyfu/backups/pre-neon-restore.sql` ga saqlanib `meyfu_staging` -> `meyfu` (`ALTER DATABASE RENAME`) qilindi va `_system` sxemasi tozalandi.
+    - Jonli natija: `13` foydalanuvchi, `118` faol mahsulot, `421` faol mijoz, `163` buyurtma, `121` sotuv, `610` qarz, `3` faol ombor, `142` ombor qoldig‘i, `48` yuklama tiklandi; `http://51.161.176.221/api/v1/health/` → `200 OK`. `check_integrity` Neonning o‘zidan kelgan tarixiy 19 ta jurnal farqini (10 mashina qoldig‘i, 1 kassa, 8 eski buyurtma `ZAK-2026-00004..00011`) ko‘rsatdi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
