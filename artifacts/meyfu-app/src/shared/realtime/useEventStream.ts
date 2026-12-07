@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fetchWsTicket } from '@/shared/api/auth';
 import { env } from '@/shared/config/env';
 import { useToast } from '@/shared/lib/toast';
+import type { DashboardData } from '@/shared/types/dayclose';
 import { useAuthStore } from '@/shared/store/authStore';
 
 interface ServerEvent {
@@ -82,10 +83,19 @@ export function useEventStream(): { connected: boolean } {
     const handleEvent = (msg: ServerEvent): void => {
       switch (msg.event) {
         case 'sale.created':
-        case 'dashboard.tick':
           void qc.invalidateQueries({ queryKey: ['dashboard'] });
           void qc.invalidateQueries({ queryKey: ['admin-sales'] });
           break;
+        case 'dashboard.tick': {
+          const kpi = msg.payload?.kpi as DashboardData['kpi'] | undefined;
+          const prev = qc.getQueryData<DashboardData>(['dashboard']);
+          if (kpi && prev) {
+            qc.setQueryData<DashboardData>(['dashboard'], { ...prev, kpi });
+          } else {
+            void qc.invalidateQueries({ queryKey: ['dashboard'] });
+          }
+          break;
+        }
         case 'sale.flagged':
           void qc.invalidateQueries({ queryKey: ['admin-sales'] });
           toast.push({

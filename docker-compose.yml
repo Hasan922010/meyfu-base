@@ -137,6 +137,24 @@ services:
     expose:
       - "8000"
 
+  api:
+    build: *backend-build
+    restart: unless-stopped
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8001 --workers 3 --threads 2 --timeout 120
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+      DEPLOY_CHECK: "0"
+    volumes:
+      - media:/app/media
+      - static:/app/staticfiles
+      - backups:/backups
+    depends_on:
+      - web
+      - redis
+    expose:
+      - "8001"
+
   worker:
     build: *backend-build
     restart: unless-stopped
@@ -173,6 +191,7 @@ services:
     ports:
       - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
     depends_on:
+      - api
       - web
       - minio
 

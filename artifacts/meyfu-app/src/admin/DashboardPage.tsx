@@ -24,7 +24,7 @@ export function DashboardPage(): ReactElement {
   const query = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => reportsApi.dashboard(),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
 
   return (

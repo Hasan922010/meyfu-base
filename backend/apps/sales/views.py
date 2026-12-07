@@ -275,7 +275,19 @@ class DebtViewSet(BaseReadOnlyViewSet):
     def by_client(self, request: Request) -> Response:
         from decimal import Decimal
 
-        from django.db.models import Q
+        from django.db.models import (
+            Case,
+            CharField,
+            Count,
+            DecimalField,
+            F,
+            Min,
+            Q,
+            Sum,
+            Value,
+            When,
+        )
+        from django.db.models.functions import Coalesce, Lower
 
         qs = self.get_queryset()
         client_id = (request.query_params.get("client") or "").strip()
@@ -291,42 +303,50 @@ class DebtViewSet(BaseReadOnlyViewSet):
         only_open = request.query_params.get("only_open") in ("1", "true", "True")
         status_filter = (request.query_params.get("status") or "").strip()
 
-        grouped: dict[str, dict] = {}
-        for d in qs.order_by("client__name", "due_date", "created_at"):
-            cid = str(d.client_id)
-            g = grouped.get(cid)
-            if g is None:
-                g = {
-                    "client": cid,
-                    "client_name": d.client.name,
-                    "client_phone": d.client.phone or "",
-                    "debt_count": 0,
-                    "amount": Decimal("0"),
-                    "paid_amount": Decimal("0"),
-                    "remaining": Decimal("0"),
-                    "due_date": None,
-                    "has_overdue": False,
-                    "has_partial": False,
-                    "primary_debt_id": None,
-                }
-                grouped[cid] = g
-            g["debt_count"] += 1
-            g["amount"] += d.amount
-            g["paid_amount"] += d.paid_amount
-            g["remaining"] += d.remaining
-            if d.remaining > 0:
-                if g["primary_debt_id"] is None:
-                    g["primary_debt_id"] = str(d.id)
-                if d.due_date is not None and (
-                    g["due_date"] is None or d.due_date < g["due_date"]
-                ):
-                    g["due_date"] = d.due_date
-                if d.status == "OVERDUE":
-                    g["has_overdue"] = True
-                elif d.status == "PARTIAL":
-                    g["has_partial"] = True
-            elif g["due_date"] is None and d.due_date is not None:
-                g["due_date"] = d.due_date
+        zero = Decimal("0")
+        money = DecimalField(max_digits=14, decimal_places=2)
+        agg_qs = (
+            qs.order_by()
+            .values("client_id", "client__name", "client__phone")
+            .annotate(
+                debt_count=Count("id"),
+                amount_sum=Coalesce(Sum("amount"), Value(zero), output_field=money),
+                paid_sum=Coalesce(Sum("paid_amount"), Value(zero), output_field=money),
+                rem_sum=Coalesce(Sum("remaining"), Value(zero), output_field=money),
+                open_due=Min("due_date", filter=Q(remaining__gt=0)),
+                any_due=Min("due_date"),
+                overdue_cnt=Count("id", filter=Q(remaining__gt=0, status="OVERDUE")),
+                partial_cnt=Count("id", filter=Q(remaining__gt=0, status="PARTIAL")),
+            )
+            .annotate(
+                due_agg=Coalesce("open_due", "any_due"),
+                agg_status=Case(
+                    When(rem_sum__lte=0, then=Value("PAID")),
+                    When(overdue_cnt__gt=0, then=Value("OVERDUE")),
+                    When(Q(partial_cnt__gt=0) | Q(paid_sum__gt=0), then=Value("PARTIAL")),
+                    default=Value("ACTIVE"),
+                    output_field=CharField(),
+                ),
+            )
+        )
+        if only_open:
+            agg_qs = agg_qs.filter(rem_sum__gt=0)
+        if status_filter:
+            agg_qs = agg_qs.filter(agg_status=status_filter)
+        agg_qs = agg_qs.order_by(F("due_agg").asc(nulls_last=True), Lower("client__name"))
+
+        page = self.paginate_queryset(agg_qs)
+        target = page if page is not None else list(agg_qs)
+
+        cids = [r["client_id"] for r in target]
+        primary_map: dict = {}
+        if cids:
+            for cid, did in (
+                qs.filter(client_id__in=cids, remaining__gt=0)
+                .order_by("due_date", "created_at")
+                .values_list("client_id", "id")
+            ):
+                primary_map.setdefault(cid, str(did))
 
         status_labels = {
             "OVERDUE": "Muddati o'tgan",
@@ -334,39 +354,24 @@ class DebtViewSet(BaseReadOnlyViewSet):
             "ACTIVE": "Faol",
             "PAID": "To'langan",
         }
-        rows = []
-        for g in grouped.values():
-            rem = g["remaining"]
-            if only_open and rem <= 0:
-                continue
-            if rem <= 0:
-                st = "PAID"
-            elif g["has_overdue"]:
-                st = "OVERDUE"
-            elif g["has_partial"] or g["paid_amount"] > 0:
-                st = "PARTIAL"
-            else:
-                st = "ACTIVE"
-            if status_filter and st != status_filter:
-                continue
-            rows.append({
-                "client": g["client"],
-                "client_name": g["client_name"],
-                "client_phone": g["client_phone"],
-                "debt_count": g["debt_count"],
-                "amount": f"{g['amount']:.2f}",
-                "paid_amount": f"{g['paid_amount']:.2f}",
-                "remaining": f"{rem:.2f}",
-                "due_date": g["due_date"].isoformat() if g["due_date"] else None,
-                "status": st,
-                "status_display": status_labels[st],
-                "primary_debt_id": g["primary_debt_id"],
-            })
-
-        rows.sort(key=lambda r: (r["due_date"] or "9999-12-31", r["client_name"].lower()))
-        page = self.paginate_queryset(rows)
+        rows = [
+            {
+                "client": str(r["client_id"]),
+                "client_name": r["client__name"],
+                "client_phone": r["client__phone"] or "",
+                "debt_count": r["debt_count"],
+                "amount": f"{r['amount_sum']:.2f}",
+                "paid_amount": f"{r['paid_sum']:.2f}",
+                "remaining": f"{r['rem_sum']:.2f}",
+                "due_date": r["due_agg"].isoformat() if r["due_agg"] else None,
+                "status": r["agg_status"],
+                "status_display": status_labels[r["agg_status"]],
+                "primary_debt_id": primary_map.get(r["client_id"]),
+            }
+            for r in target
+        ]
         if page is not None:
-            return self.get_paginated_response(page)
+            return self.get_paginated_response(rows)
         return ok(rows)
 
 

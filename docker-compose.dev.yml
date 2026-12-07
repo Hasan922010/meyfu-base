@@ -44,6 +44,20 @@ services:
     ports:
       - "8000:8000"
 
+  api:
+    build:
+      args:
+        REQUIREMENTS: dev
+    command: daphne -b 0.0.0.0 -p 8001 config.asgi:application
+    environment:
+      <<: *dev-env
+      RUN_MIGRATIONS: "0"
+      DEPLOY_CHECK: "0"
+    volumes:
+      - ./backend:/app
+      - media:/app/media
+      - static:/app/staticfiles
+
   worker:
     build:
       args:

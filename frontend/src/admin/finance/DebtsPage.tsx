@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { DataState } from '@/shared/components/DataState';
 import { dateShort, dateTimeShort, money } from '@/shared/lib/format';
 import { paymentLabel } from '@/shared/lib/labels';
+import { useDebounce } from '@/shared/lib/useDebounce';
 import { useAuthStore } from '@/shared/store/authStore';
 
 const BUCKET_LABELS: Array<{ key: keyof AgingBuckets; label: string }> = [
@@ -53,7 +54,7 @@ export function DebtsPage(): ReactElement {
   const [page, setPage] = useState<number>(1);
   const [payPage, setPayPage] = useState<number>(1);
   const [cancelling, setCancelling] = useState<DebtPaymentItem | null>(null);
-  const searchQuery = normalizeDebtSearch(search);
+  const searchQuery = normalizeDebtSearch(useDebounce(search, 300));
 
   const staffQuery = useQuery({
     queryKey: ['users', 'staff'],

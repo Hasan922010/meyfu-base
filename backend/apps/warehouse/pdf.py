@@ -152,6 +152,14 @@ def _format_pack_qty(quantity: Decimal, product) -> str:
     return f"{_int_qty(quantity)} {_product_unit_label(product)}"
 
 
+def _product_pdf_image(product):
+    images = list(product.images.all())
+    primary = next((i for i in images if i.is_primary), None) or (images[0] if images else None)
+    if primary is not None:
+        return primary.thumbnail or primary.image
+    return getattr(product, "image", None)
+
+
 def purchase_to_pdf(purchase, *, with_stamp: bool = False,
                     with_images: bool = True) -> bytes:
     st = _styles()
@@ -180,7 +188,11 @@ def purchase_to_pdf(purchase, *, with_stamp: bool = False,
         header.pop(1)
     data = [[Paragraph(h, st["h"]) for h in header]]
 
-    items = list(purchase.items.select_related("product", "product__unit").all())
+    items = list(
+        purchase.items.select_related("product", "product__unit")
+        .prefetch_related("product__images")
+        .all()
+    )
     for idx, item in enumerate(items, start=1):
         row = [
             Paragraph(str(idx), st["cell"]),
@@ -192,7 +204,7 @@ def purchase_to_pdf(purchase, *, with_stamp: bool = False,
         ]
         if with_images:
             reader = fitted_image_buffer(
-                getattr(item.product, "image", None), box_px=140
+                _product_pdf_image(item.product), box_px=140
             )
             img_cell = ""
             if reader is not None:

@@ -331,11 +331,18 @@
     - VPS `/etc/caddy/Caddyfile` ga `acme_ca https://acme-v02.api.letsencrypt.org/directory` qo‘shilib ZeroSSL 422 xatoliklari yo‘qotildi; VPS da `7.5s` bo‘sh kutishdan keyingi `WS_REDIS_ROUNDTRIP_OK` hamda uzluksiz `WSCONNECT` tasdiqlandi.
     - Caddy backoff reset (`systemctl restart caddy`), `http://127.0.0.1, http://localhost` HTTP healthcheck ruxsati (`LOCAL_HTTP:200`, `PUBLIC_HTTP:200`) va o‘z-o‘zini o‘chiruvchi 5 daqiqalik `/usr/local/sbin/caddy-cert-watch.sh` (`/etc/cron.d/caddy-cert-watch`) qo‘shildi — `.uz` bosh serverlari (`ns1..ns4.uz`) `meyfubase.uz` ni chiqarishi bilanoq SSL avtomatik olinadi (`whois` `Status: ACTIVE`, `Updated Date: 07-Dec-2026`).
 
+49. **Performance `/ponytail-audit` `Must fix` Bandlari Tuzatildi:**
+    - **HTTP vs WebSocket ajratildi (#1):** `docker-compose.yml` va `docker-compose.dev.yml` da HTTP API/Admin uchun alohida `api` servisi (`gunicorn config.wsgi:application --bind 0.0.0.0:8001 --workers 3 --threads 2 --timeout 120`) qo‘shildi, `web` (`daphne`) faqat `/ws/` uchun qoldirildi (`docker/nginx/nginx.conf`); `backend/apps/warehouse/pdf.py` (`purchase_to_pdf`) tayyor `ProductImage.thumbnail` va `prefetch_related("product__images")` dan foydalanadigan qilindi.
+    - **SQL Qarz Guruhlash (#2):** `DebtViewSet.by_client` (`backend/apps/sales/views.py`) Python sikli/saralashidan PostgreSQL `GROUP BY` + `Case`/`When` + SQL `Paginator` ga o‘tkazildi (`backend/tests/test_sales.py::test_debts_by_client_sql_pagination_ordering_and_filters` qo‘shildi).
+    - **Search Debounce va Dashboard Tick (#3–#4):** `MyClientsPage.tsx`, `DebtsPage.tsx`, `MobileAdminDebts.tsx` ga `useDebounce(..., 300)` ulandi, `ClientsPage.tsx` `ClientsMap` ga debounced `table.params.search ?? ''` beradi; `useEventStream.ts` da `dashboard.tick` endi `['admin-sales']` ni invalidatsiya qilmaydi va `['dashboard']` KPI ni joyida yangilaydi; `DashboardPage.tsx` polling `60_000`ms ga tushirildi; `_DASHBOARD_TTL = 35`s (`aggregates.py`) va `dashboard_tick` `dashboard(refresh=True)` (`realtime/tasks.py`) ga o‘tkazildi.
+    - **Paginatsiya Cheklovi (#5):** `DefaultPagination.max_page_size` `200` dan `500` ga oshirildi (`backend/apps/core/pagination.py`).
+    - **Verifikatsiya:** `ruff` (`0` xato), `makemigrations --check` (`No changes`), `pytest` (`706` test 100% o‘tdi), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `286` test), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`), `docker compose config -q` (prod va dev valid).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`705` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`706` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `286` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `286` test)
 - **Deploy hujjati:** `replica/deploy.md`

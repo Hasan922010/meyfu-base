@@ -18,7 +18,7 @@ from apps.sales.models import Debt, DebtPayment, Sale, SaleItem
 _ZERO = Decimal("0")
 _ACTIVE = ("COMPLETED", "FLAGGED")
 _DEC = DecimalField(max_digits=16, decimal_places=2)
-_DASHBOARD_TTL = 15  # soniya — WS tik (30 s) va bir nechta admin yuklamasi uchun
+_DASHBOARD_TTL = 35  # soniya — WS tik (30 s) keshni yangilaydi, adminlar keshdan oladi
 
 
 def _money(value) -> str:
@@ -35,12 +35,12 @@ def in_branch(qs, branch, lookup: str):
 
 
 def dashboard(
-    *, day: date_cls | None = None, use_cache: bool = True, branch=None
+    *, day: date_cls | None = None, use_cache: bool = True, branch=None, refresh: bool = False
 ) -> dict:
     day = day or business_date()
 
     cache_key = f"reports:dashboard:{day}:{branch or 'all'}"
-    if use_cache:
+    if use_cache and not refresh:
         cached = cache.get(cache_key)
         if cached is not None:
             return cached

@@ -12,7 +12,8 @@ def dashboard_tick() -> None:
     from apps.reports.services import dashboard
 
     try:
-        data = dashboard()
+        # Beat har 30s da Redis keshini yangilab turadi, HTTP so'rovlar esa keshdan oladi
+        data = dashboard(refresh=True)
     except Exception:  # noqa: BLE001 — tick hech qachon crash bo'lmasin
         return
     broadcast("admin_dashboard", "dashboard.tick", {"kpi": data["kpi"]})

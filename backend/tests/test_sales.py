@@ -1196,3 +1196,47 @@ def test_bulk_sync_order_create_missing_product_returns_not_found(van_stocked):
     assert result["error"]["code"] == "NOT_FOUND"
 
 
+@pytest.mark.django_db
+def test_debts_by_client_sql_pagination_ordering_and_filters(manager_api, van_stocked):
+    """by_client SQL guruhlash, status filtri, null muddat tartibi va sahifalashni saqlaydi."""
+    from datetime import date
+    from decimal import Decimal
+
+    from apps.clients.models import Client
+    from apps.sales.models import Debt
+
+    dist = van_stocked["distributor"]
+    c_alpha = Client.objects.create(name="Alpha Shop", assigned_to=dist)
+    c_beta = Client.objects.create(name="Beta Shop", assigned_to=dist)
+    c_paid = Client.objects.create(name="Paid Shop", assigned_to=dist)
+
+    d_alpha = Debt.objects.create(
+        client=c_alpha, amount=Decimal("100000"), remaining=Decimal("100000"),
+        due_date=None, status="ACTIVE",
+    )
+    Debt.objects.create(
+        client=c_beta, amount=Decimal("200000"), paid_amount=Decimal("50000"),
+        remaining=Decimal("150000"), due_date=date(2026, 10, 1), status="OVERDUE",
+    )
+    Debt.objects.create(
+        client=c_paid, amount=Decimal("80000"), paid_amount=Decimal("80000"),
+        remaining=Decimal("0"), due_date=date(2026, 9, 15), status="PAID",
+    )
+
+    page1 = manager_api.get("/api/v1/debts/by-client/", {"only_open": "1", "page_size": 1, "page": 1})
+    assert page1.status_code == 200
+    assert page1.data["data"]["count"] == 2
+    assert page1.data["data"]["results"][0]["client_name"] == "Beta Shop"
+    assert page1.data["data"]["results"][0]["status"] == "OVERDUE"
+
+    page2 = manager_api.get("/api/v1/debts/by-client/", {"only_open": "1", "page_size": 1, "page": 2})
+    assert page2.status_code == 200
+    assert page2.data["data"]["results"][0]["client_name"] == "Alpha Shop"
+    assert page2.data["data"]["results"][0]["due_date"] is None
+    assert page2.data["data"]["results"][0]["primary_debt_id"] == str(d_alpha.id)
+
+    paid_only = manager_api.get("/api/v1/debts/by-client/", {"status": "PAID"})
+    assert [r["client_name"] for r in paid_only.data["data"]["results"]] == ["Paid Shop"]
+
+
+

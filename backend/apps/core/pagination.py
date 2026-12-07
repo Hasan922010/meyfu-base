@@ -7,7 +7,7 @@ from rest_framework.response import Response
 class DefaultPagination(PageNumberPagination):
     page_size = 25
     page_size_query_param = "page_size"
-    max_page_size = 200
+    max_page_size = 500
 
     def get_paginated_response(self, data) -> Response:
         return Response(

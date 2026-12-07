@@ -6,6 +6,7 @@ import { financeApi } from '@/shared/api/finance2';
 import { authApi } from '@/shared/api/users';
 import { DataState } from '@/shared/components/DataState';
 import { dateShort, money } from '@/shared/lib/format';
+import { useDebounce } from '@/shared/lib/useDebounce';
 
 const STATUS_CLASS: Record<string, string> = {
   ACTIVE: 'text-gray-500',
@@ -25,7 +26,7 @@ export function MobileAdminDebts(): ReactElement {
   const [status, setStatus] = useState<string>('');
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState<number>(1);
-  const searchQuery = normalizeDebtSearch(search);
+  const searchQuery = normalizeDebtSearch(useDebounce(search, 300));
 
   const staffQuery = useQuery({
     queryKey: ['users', 'staff'],

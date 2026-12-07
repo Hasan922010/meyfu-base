@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CircleCheckBig, HandCoins, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +14,7 @@ import { DataState } from '@/shared/components/DataState';
 import { Modal } from '@/shared/components/Modal';
 import { money } from '@/shared/lib/format';
 import { hasUserPermission } from '@/shared/lib/permissions';
+import { useDebounce } from '@/shared/lib/useDebounce';
 import { useAuthStore } from '@/shared/store/authStore';
 import type { Client } from '@/shared/types/clients';
 
@@ -143,29 +144,33 @@ export function MyClientsPage(): ReactElement {
     setPaySaved(false);
   }
 
+  const debouncedSearch = useDebounce(search, 300);
+
   const myDebtsSummary = useQuery({
     queryKey: ['debts', 'my-summary'],
     queryFn: () => debtsApi.byClient({ only_open: 1, page_size: 500 }),
   });
 
   const query = useQuery({
-    queryKey: ['clients', 'mine', search],
+    queryKey: ['clients', 'mine', debouncedSearch],
     queryFn: () =>
       // Marshrut tartibida (v5 C4 — optimallashtirilgan tashrif ketma-ketligi)
       clientsApi.list({
-        search: search || undefined,
-        page_size: 200,
+        search: debouncedSearch || undefined,
+        page_size: 500,
         ordering: 'route__name,route_order,name',
       }),
+    placeholderData: keepPreviousData,
   });
   const advanceSummaryQuery = useQuery({
     queryKey: ['clients', 'mine', 'advance-summary'],
-    enabled: search.length > 0,
-    queryFn: () => clientsApi.list({ page_size: 200 }),
+    enabled: debouncedSearch.length > 0,
+    staleTime: 60_000,
+    queryFn: () => clientsApi.list({ page_size: 500 }),
   });
 
   const rows = query.data?.results ?? [];
-  const summaryClientRows = search.length > 0 ? (advanceSummaryQuery.data?.results ?? rows) : rows;
+  const summaryClientRows = debouncedSearch.length > 0 ? (advanceSummaryQuery.data?.results ?? rows) : rows;
   const totalMyClientsDebt = myDebtsSummary.data?.results
     ? myDebtsSummary.data.results.reduce((s, d) => s + Number(d.remaining || 0), 0)
     : summaryClientRows.reduce((s, c) => s + Math.max(0, Number(c.current_debt || 0)), 0);

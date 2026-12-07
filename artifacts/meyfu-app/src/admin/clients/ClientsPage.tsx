@@ -125,7 +125,7 @@ export function ClientsPage(): ReactElement {
         </p>
       )}
 
-      {view === 'map' && <ClientsMap search={table.search} />}
+      {view === 'map' && <ClientsMap search={table.params.search ?? ''} />}
 
       <div
         className={`overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-gray-900 ${
