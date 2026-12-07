@@ -2,7 +2,7 @@ import { Search, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 
 import { AmountInput } from '@/shared/components/AmountInput';
-import { intQty, money, numberToWordsUz, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, numberToWordsUz, packConversionLabel, productUnitLabel } from '@/shared/lib/format';
 import type { Product } from '@/shared/types/catalog';
 
 export interface LineRow {
@@ -216,7 +216,7 @@ export function ProductLineEditor({
             <tbody>
               {value.map((r, idx) => {
                 const p = byId.get(r.product);
-                const packQty = p ? Math.round(Number(p.pack_quantity) || 1) : 1;
+                const packLabel = p ? packConversionLabel(p) : null;
                 const displayUnit = p ? productUnitLabel(p) : '';
                 const line = (Number(r.quantity) || 0) * (Number(r.price) || 0);
                 const rowWh = r.warehouse || warehouses?.[0]?.id || '';
@@ -236,9 +236,9 @@ export function ProductLineEditor({
                           {displayUnit}
                         </span>
                       )}
-                      {usePackUnits && packQty > 1 && (
+                      {usePackUnits && packLabel && (
                         <span className="block text-[11px] text-gray-400">
-                          1 {displayUnit} = {packQty} {p?.unit_name}
+                          {packLabel}
                         </span>
                       )}
                       {free !== undefined && (

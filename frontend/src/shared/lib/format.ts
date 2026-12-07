@@ -161,6 +161,26 @@ export function productUnitLabel(item?: {
   );
 }
 
+/** Qadoqdagi ichki son tenglamasini ko'rsatadi (masalan "1 xalta = 10 dona"). Bir xil birlikda null. */
+export function packConversionLabel(item?: {
+  pack_quantity?: string | number | undefined;
+  package_type?: string | undefined;
+  unit_name?: string | undefined;
+  product_unit?: string | undefined;
+  unit?: string | undefined;
+}): string | null {
+  const packQty = Math.round(Number(item?.pack_quantity) || 1);
+  if (packQty <= 1) return null;
+  const outer = productUnitLabel(item).trim();
+  const inner =
+    item?.unit_name?.trim() ||
+    item?.product_unit?.trim() ||
+    item?.unit?.trim() ||
+    '';
+  if (!inner || outer.toLowerCase() === inner.toLowerCase()) return null;
+  return `1 ${outer} = ${packQty} ${inner}`;
+}
+
 /** Buyurtma/kirim miqdorini mahsulotning o'z birligida ko'rsatadi. */
 export function formatOrderQty(
   rawQty: string | number,

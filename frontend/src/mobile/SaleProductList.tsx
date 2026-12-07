@@ -2,7 +2,7 @@ import { Minus, Package, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 
 import type { CachedVanStock } from '@/offline/db';
-import { intQty, money, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, packConversionLabel, productUnitLabel } from '@/shared/lib/format';
 
 import {
   addToCart,
@@ -176,8 +176,8 @@ function ProductRow({
   const name = stock.product_name;
   const price = line?.price ?? defaultPrice;
   const selected = line != null;
-  const packQty = Number(packInfo?.pack_quantity) || 1;
   const unitLabel = productUnitLabel({ ...packInfo, unit: stock.unit });
+  const packLabel = packConversionLabel({ ...packInfo, unit: stock.unit });
 
   return (
     <li
@@ -213,9 +213,9 @@ function ProductRow({
               <span>Mashinada:</span>{' '}
               <span>{intQty(remaining)} {unitLabel} qoldi</span>
             </span>
-            {packQty > 1 && (
+            {packLabel && (
               <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand dark:bg-brand/20">
-                1 {unitLabel} = {packQty} {stock.unit}
+                {packLabel}
               </span>
             )}
           </span>

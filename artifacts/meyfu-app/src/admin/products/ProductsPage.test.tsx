@@ -219,4 +219,31 @@ describe('ProductsPage', () => {
       expect(lastCall?.stock_status).toBeUndefined();
     });
   });
+
+  it('mahsulotlar ro‘yxatida qadoq tenglamasini to‘g‘ri chiqaradi va bir xil birlikda takrorlamaydi', async () => {
+    catalogApi.products.mockResolvedValueOnce(
+      page([
+        {
+          ...mockProducts[0],
+          id: 'p-quti',
+          name: 'Choy Quti',
+          unit_name: 'dona',
+          package_type: 'quti',
+          pack_quantity: '24',
+        },
+        {
+          ...mockProducts[1],
+          id: 'p-xalta',
+          name: 'Eski Xalta',
+          unit_name: 'xalta',
+          package_type: '',
+          pack_quantity: '10',
+        },
+      ]),
+    );
+    renderPage();
+
+    expect(await screen.findByText('1 quti = 24 dona')).toBeInTheDocument();
+    expect(screen.queryByText(/1 xalta = 10 xalta/)).not.toBeInTheDocument();
+  });
 });

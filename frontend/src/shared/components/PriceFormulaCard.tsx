@@ -32,7 +32,9 @@ export function PriceFormulaCard({
           {money(totalPrice)}
         </strong>
       </div>
-      {isPackage && packQuantity > 1 && (
+      {isPackage &&
+        packQuantity > 1 &&
+        unitLabel.trim().toLowerCase() !== baseUnit.trim().toLowerCase() && (
         <div className="mt-0.5 text-[11px] text-gray-400">
           1 {unitLabel} = {packQuantity} {baseUnit} ({packageCount * packQuantity} {baseUnit})
         </div>

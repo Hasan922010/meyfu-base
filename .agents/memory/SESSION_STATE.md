@@ -338,13 +338,18 @@
     - **Paginatsiya Cheklovi (#5):** `DefaultPagination.max_page_size` `200` dan `500` ga oshirildi (`backend/apps/core/pagination.py`).
     - **Verifikatsiya:** `ruff` (`0` xato), `makemigrations --check` (`No changes`), `pytest` (`706` test 100% o‘tdi), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `286` test), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`), `docker compose config -q` (prod va dev valid).
 
+50. **O'lchov birligi va Qadoq Turi ("1 xalta ichida 10 xalta") Muammosi Tuzatildi:**
+    - **Backend (`backend/apps/catalog/serializers.py`, `product_import.py`, `migrations/0008_fix_container_unit_products.py`):** `ProductSerializer.validate` endi `pack_quantity > 1` holatida `package_type` bo‘sh bo‘lishini yoki `unit.short_name` bilan bir xil bo‘lishini rad etadi (`400`); Excel import va `0008` idempotent data migratsiyasi esa konteyner birligi (`xalta`, `quti`, `karopka`, `qop`, `pachka`, `blok`) + `pack_quantity > 1` bo‘lgan eski yozuvlarni avtomatik `package_type=<konteyner>, unit=dona` ga normalizatsiya qiladi (qoldiq va narx birligi saqlangan holda).
+    - **Frontend (`format.ts`, `ProductForm.tsx`, `ProductTable.tsx`, `ProductLineEditor.tsx`, `SaleProductList.tsx`, `NewOrderPage.tsx`, `PriceFormulaCard.tsx`):** `packConversionLabel` umumiy helperi qo‘shildi (bir xil birliklarda tenglama ko‘rsatilmaydi); `ProductForm` ga `quti` qadoq turi hamda `xalta`/`quti` + `pack_quantity > 1` kiritilganda avtomatik `Qadoq turi: xalta/quti, Ichki birlik: dona` moslashishi va qadoqsiz holatda `pack_quantity=1` qoidalari qo‘shildi.
+    - **Verifikatsiya:** `pytest` (**708/708**), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (**69 fayl / 289 test**), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`706` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `286` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `286` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`708` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `289` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `289` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

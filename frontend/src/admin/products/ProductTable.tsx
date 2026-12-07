@@ -1,7 +1,7 @@
 import { Image as ImageIcon, Package } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { intQty, money, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, packConversionLabel, productUnitLabel } from '@/shared/lib/format';
 import type { Product } from '@/shared/types/catalog';
 
 import { SortableHeader } from './SortableHeader';
@@ -202,13 +202,16 @@ export function ProductTable({
                       </span>
                     </span>
                   </div>
-                  {Number(p.pack_quantity) > 1 && (
-                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                      <span>
-                        1 {productUnitLabel(p)} = {intQty(p.pack_quantity)} {p.unit_name}
-                      </span>
-                    </div>
-                  )}
+                  {(() => {
+                    const packLabel = packConversionLabel(p);
+                    return (
+                      packLabel && (
+                        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                          <span>{packLabel}</span>
+                        </div>
+                      )
+                    );
+                  })()}
                   {Number(p.reserved_stock ?? 0) > 0 && (
                     <div
                       className="flex items-center gap-1 text-[11px] text-slate-500"

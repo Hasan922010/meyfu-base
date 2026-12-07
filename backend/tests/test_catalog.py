@@ -236,3 +236,104 @@ def test_product_export_permissions_formula_escape_and_branch_scope(
     assert Decimal(stock_resp.data["data"]["total"]) == Decimal("12")
 
 
+@pytest.mark.django_db
+def test_packaging_rejects_same_outer_and_inner_unit_when_packed(manager_api, catalog):
+    from apps.catalog.models import Unit
+
+    xalta, _ = Unit.objects.get_or_create(name="Xalta", defaults={"short_name": "xalta"})
+    quti, _ = Unit.objects.get_or_create(name="Quti", defaults={"short_name": "quti"})
+
+    same_empty = manager_api.post(
+        "/api/v1/products/",
+        {
+            "name": "Kukun Xalta",
+            "sku": "KUK-XAL-1",
+            "category": str(catalog["category"].id),
+            "unit": str(xalta.id),
+            "package_type": "",
+            "pack_quantity": "10",
+            "cost_price": "50000",
+        },
+        format="json",
+    )
+    assert same_empty.status_code == 400
+    assert "package_type" in str(same_empty.data)
+
+    same_explicit = manager_api.post(
+        "/api/v1/products/",
+        {
+            "name": "Sovun Quti",
+            "sku": "SOV-QUT-1",
+            "category": str(catalog["category"].id),
+            "unit": str(quti.id),
+            "package_type": "quti",
+            "pack_quantity": "10",
+            "cost_price": "50000",
+        },
+        format="json",
+    )
+    assert same_explicit.status_code == 400
+    assert "package_type" in str(same_explicit.data)
+
+    single_bag = manager_api.post(
+        "/api/v1/products/",
+        {
+            "name": "Yakka Xalta",
+            "sku": "YAK-XAL-1",
+            "category": str(catalog["category"].id),
+            "unit": str(xalta.id),
+            "package_type": "",
+            "pack_quantity": "1",
+            "cost_price": "50000",
+        },
+        format="json",
+    )
+    assert single_bag.status_code == 201, single_bag.data
+
+    packed_box = manager_api.post(
+        "/api/v1/products/",
+        {
+            "name": "Choy Quti",
+            "sku": "CHOY-QUT-1",
+            "category": str(catalog["category"].id),
+            "unit": str(catalog["unit"].id),
+            "package_type": "quti",
+            "pack_quantity": "10",
+            "cost_price": "50000",
+        },
+        format="json",
+    )
+    assert packed_box.status_code == 201, packed_box.data
+    assert packed_box.data["data"]["package_type"] == "quti"
+    assert packed_box.data["data"]["unit_name"] == "dona"
+
+
+@pytest.mark.django_db
+def test_migration_0008_normalizes_container_unit_products(catalog):
+    import importlib
+    from decimal import Decimal
+
+    from django.apps import apps
+
+    from apps.catalog.models import Unit
+
+    mig = importlib.import_module("apps.catalog.migrations.0008_fix_container_unit_products")
+    xalta, _ = Unit.objects.get_or_create(name="Xalta", defaults={"short_name": "xalta"})
+    broken = Product.objects.create(
+        name="Eski xalta",
+        sku="ESKI-XAL-1",
+        category=catalog["category"],
+        unit=xalta,
+        package_type="",
+        pack_quantity=Decimal("10"),
+        cost_price=Decimal("50000"),
+    )
+
+    mig.fix_container_unit_products(apps, None)
+    broken.refresh_from_db()
+    assert broken.package_type == "xalta"
+    assert broken.unit.short_name == "dona"
+
+
+
+

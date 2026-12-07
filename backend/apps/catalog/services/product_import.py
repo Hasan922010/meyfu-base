@@ -286,6 +286,25 @@ def _apply_row(
         if key in data:
             fields[key] = data[key]
 
+    eff_pack_qty = fields.get("pack_quantity", product.pack_quantity if product else Decimal("1"))
+    if eff_pack_qty > Decimal("1"):
+        eff_unit = fields.get("unit", product.unit if product else None)
+        eff_pack_type = (
+            fields.get("package_type", product.package_type if product else "") or ""
+        ).strip()
+        unit_short = (getattr(eff_unit, "short_name", "") or "").strip().lower()
+        container_units = {"karopka", "xalta", "quti", "qop", "pachka", "blok"}
+        if unit_short in container_units and (not eff_pack_type or eff_pack_type.lower() == unit_short):
+            fields["package_type"] = eff_unit.short_name.strip()
+            fields["unit"] = lookups.get(Unit, "dona")
+        elif not eff_pack_type or (unit_short and eff_pack_type.lower() == unit_short):
+            return (
+                "ERROR",
+                ["Qadoqdagi soni 1 dan katta bo'lsa, qadoq turi tanlanishi va ichki birlikdan farq qilishi kerak."],
+                None,
+                None,
+            )
+
     deferred_bonus: tuple[Product, str] | None = None
     deferred_bonus_sku = ""
     if "bonus_product_sku" in data:

@@ -15,7 +15,7 @@ import { catalogApi } from '@/shared/api/catalog';
 import { extractApiError } from '@/shared/api/client';
 import { PriceFormulaCard } from '@/shared/components/PriceFormulaCard';
 import { QuantityStepper } from '@/shared/components/QuantityStepper';
-import { intQty, money, productUnitLabel } from '@/shared/lib/format';
+import { intQty, money, packConversionLabel, productUnitLabel } from '@/shared/lib/format';
 import { businessDateISO } from '@/shared/lib/businessDay';
 import { paymentLabel } from '@/shared/lib/labels';
 import { useToast } from '@/shared/lib/toast';
@@ -41,7 +41,15 @@ function orderUnitInfo(p: {
   const packType = p.package_type?.trim() || '';
   const baseUnit = p.unit || 'dona';
   const unitLabel = productUnitLabel(p);
-  return { packQty, packType, isPack: packQty > 1, baseUnit, unitLabel };
+  const packLabel = packConversionLabel(p);
+  return {
+    packQty,
+    packType,
+    isPack: packLabel !== null,
+    baseUnit,
+    unitLabel,
+    packLabel,
+  };
 }
 
 export function NewOrderPage(): ReactElement {
@@ -294,7 +302,7 @@ export function NewOrderPage(): ReactElement {
           {!picked && (
             <ul className="max-h-60 space-y-1.5 overflow-y-auto">
               {filteredProducts.slice(0, 25).map((p) => {
-                const { packQty, isPack, baseUnit, unitLabel } = orderUnitInfo(p);
+                const { packLabel, unitLabel } = orderUnitInfo(p);
                 const unitPrice = Number(suggestedPrice(p.id) || 0);
                 const stockQty = Number(liveStockMap[p.id] ?? p.available_stock ?? 0);
                 return (
@@ -336,9 +344,9 @@ export function NewOrderPage(): ReactElement {
                         <span className="block font-medium text-gray-700 dark:text-gray-200">
                           {money(unitPrice)} / {unitLabel}
                         </span>
-                        {isPack && (
+                        {packLabel && (
                           <span className="block text-[11px] text-gray-500 dark:text-gray-400">
-                            1 {unitLabel} = {packQty} {baseUnit}
+                            {packLabel}
                           </span>
                         )}
                       </span>

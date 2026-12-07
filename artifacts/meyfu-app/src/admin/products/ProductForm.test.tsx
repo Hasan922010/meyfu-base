@@ -129,4 +129,27 @@ describe('ProductForm', () => {
     expect(await screen.findByLabelText('Ichidagi soni (dona)')).toHaveDisplayValue('1');
     expect(screen.getByLabelText('Kam qoldiq')).toHaveDisplayValue('20');
   });
+
+  it('xalta yoki quti tanlanganda 1 xalta ichida 10 xalta emas, 1 xalta ichida 10 dona bo‘lib moslanadi', async () => {
+    catalogApi.units.mockResolvedValue(
+      page([
+        { id: 'u1', short_name: 'dona' },
+        { id: 'u2', short_name: 'xalta' },
+        { id: 'u3', short_name: 'quti' },
+      ]),
+    );
+    renderForm(null);
+
+    const unitSelect = await screen.findByLabelText("O'lchov birligi *");
+    fireEvent.change(unitSelect, { target: { value: 'u2' } });
+    fireEvent.change(screen.getByLabelText('Ichidagi soni (xalta)'), { target: { value: '10' } });
+
+    await waitFor(() => expect(unitSelect).toHaveValue('u1'));
+    expect(screen.getByLabelText('Qadoq turi')).toHaveValue('xalta');
+    expect(screen.queryByText(/1 xalta ichida.*10 xalta/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/hisobida yuritiladi/i)).toHaveTextContent('1 xalta ichida 10 dona bor');
+
+    fireEvent.change(screen.getByLabelText('Qadoq turi'), { target: { value: 'quti' } });
+    expect(screen.getByText(/hisobida yuritiladi/i)).toHaveTextContent('1 quti ichida 10 dona bor');
+  });
 });

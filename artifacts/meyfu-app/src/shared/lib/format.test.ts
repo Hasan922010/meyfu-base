@@ -7,8 +7,10 @@ import {
   intQty,
   money,
   numberToWordsUz,
+  packConversionLabel,
   plainIntQty,
   plainQty,
+  productUnitLabel,
   qty,
 } from './format';
 
@@ -96,6 +98,29 @@ describe('amountDigits', () => {
     expect(amountDigits('1 250 000')).toBe('1250000');
     expect(amountDigits('-150000')).toBe('150000');
     expect(amountDigits('')).toBe('');
+  });
+});
+
+describe('productUnitLabel va packConversionLabel', () => {
+  it('xalta/quti ichidagi dona sonini to‘g‘ri formatlaydi, bir xil birlikda null qaytaradi', () => {
+    expect(
+      productUnitLabel({ pack_quantity: '10', package_type: 'quti', unit_name: 'dona' }),
+    ).toBe('quti');
+    expect(
+      packConversionLabel({ pack_quantity: '10', package_type: 'xalta', unit_name: 'dona' }),
+    ).toBe('1 xalta = 10 dona');
+    expect(
+      packConversionLabel({ pack_quantity: '24', package_type: 'quti', unit_name: 'dona' }),
+    ).toBe('1 quti = 24 dona');
+    expect(
+      packConversionLabel({ pack_quantity: '10', package_type: '', unit_name: 'xalta' }),
+    ).toBeNull();
+    expect(
+      packConversionLabel({ pack_quantity: '10', package_type: 'quti', unit_name: 'quti' }),
+    ).toBeNull();
+    expect(
+      packConversionLabel({ pack_quantity: '1', package_type: 'xalta', unit_name: 'dona' }),
+    ).toBeNull();
   });
 });
 

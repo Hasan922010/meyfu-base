@@ -25,6 +25,16 @@ const PRICE_KEYS = [
   'delivery_commission_rate',
 ] as const;
 
+const CONTAINER_PACK_OPTIONS = [
+  { value: 'karopka', label: 'Karopka' },
+  { value: 'xalta', label: 'Xalta' },
+  { value: 'quti', label: 'Quti' },
+  { value: 'qop', label: 'Qop' },
+  { value: 'pachka', label: 'Pachka' },
+  { value: 'blok', label: 'Blok' },
+] as const;
+const CONTAINER_NAMES = new Set<string>(CONTAINER_PACK_OPTIONS.map((o) => o.value));
+
 export function ProductForm({ product, onDone }: Props): ReactElement {
   const categories = useQuery({
     queryKey: ['categories'],
@@ -94,8 +104,10 @@ function ProductFormFields({
   const role = useAuthStore((s) => s.user?.role);
   const canEditPrice = !product || role === 'SUPER_ADMIN';
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [packHint, setPackHint] = useState<string | null>(null);
 
-  const { register, control, handleSubmit, setError, formState, watch } = useForm<ProductInput>({
+  const { register, control, handleSubmit, setError, setValue, formState, watch } =
+    useForm<ProductInput>({
     defaultValues: product
       ? {
           name: product.name,
@@ -204,23 +216,56 @@ function ProductFormFields({
             <span className="text-xs text-danger">{formState.errors.category.message}</span>
           )}
         </label>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">O'lchov birligi *</span>
-          <select
-            className="field"
-            {...register('unit', { required: "O'lchov birligini tanlang" })}
-          >
-            <option value="">—</option>
-            {units.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.short_name}
-              </option>
-            ))}
-          </select>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">O&apos;lchov birligi *</span>
+            {(() => {
+              const unitReg = register('unit', { required: "O'lchov birligini tanlang" });
+              return (
+                <select
+                  className="field"
+                  {...unitReg}
+                  onChange={(e) => {
+                    void unitReg.onChange(e);
+                    const pickedUnit = units.find((u) => u.id === e.target.value);
+                    const pickedShort = (pickedUnit?.short_name || '').trim().toLowerCase();
+                    const curPackQty = parseInt(String(watch('pack_quantity') || '1'), 10);
+                    const curPackType = (watch('package_type') || '').trim();
+                    const donaUnit = units.find((u) => u.short_name.trim().toLowerCase() === 'dona');
+                    if (
+                      CONTAINER_NAMES.has(pickedShort) &&
+                      curPackQty > 1 &&
+                      donaUnit &&
+                      pickedUnit?.id !== donaUnit.id &&
+                      (!curPackType || curPackType.toLowerCase() === pickedShort)
+                    ) {
+                      setValue('package_type', pickedShort, { shouldDirty: true });
+                      setValue('unit', donaUnit.id, { shouldDirty: true });
+                      setPackHint(
+                        `Qadoq turi "${pickedShort}", ichki birlik "${donaUnit.short_name}" qilib moslandi.`,
+                      );
+                    } else {
+                      setPackHint(null);
+                    }
+                  }}
+                >
+                  <option value="">—</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.short_name}
+                    </option>
+                  ))}
+                </select>
+              );
+            })()}
+          </label>
+          <p className="text-[11px] text-gray-500">
+            Ichki/donabay birlik (masalan: dona, kg, l). Qadoq (xalta, quti) uchun pastda tanlang.
+          </p>
           {formState.errors.unit?.message && (
             <span className="text-xs text-danger">{formState.errors.unit.message}</span>
           )}
-        </label>
+        </div>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Brend</span>
           <select className="field" {...register('brand')}>
@@ -380,24 +425,77 @@ function ProductFormFields({
           package_type: rawPackType,
           unit_name: baseShort,
         });
-        const standardPackTypes = new Set(['', 'karopka', 'xalta', 'qop', 'pachka', 'blok']);
+        const standardPackTypes = new Set<string>([
+          '',
+          ...CONTAINER_PACK_OPTIONS.map((o) => o.value),
+        ]);
+        const donaUnit = units.find((u) => u.short_name.trim().toLowerCase() === 'dona');
+        const packReg = register('package_type', {
+          validate: (v) => {
+            const q = parseInt(String(watch('pack_quantity') || '1'), 10);
+            if (q <= 1) return true;
+            const curUnit = units.find((u) => u.id === watch('unit'));
+            const curShort = (curUnit?.short_name || '').trim().toLowerCase();
+            const clean = (v || '').trim().toLowerCase();
+            if (!clean) return 'Qadoqdagi soni 1 dan katta bo‘lsa qadoq turini tanlang';
+            if (curShort && clean === curShort) {
+              return 'Qadoq turi va ichki birlik bir xil bo‘lmasin';
+            }
+            return true;
+          },
+        });
+        const packQtyReg = register('pack_quantity', {
+          validate: (v) => !v || Number.isInteger(Number(v)) || 'Butun son kiriting',
+        });
+        const sameUnitConflict =
+          packQtyNum > 1 && effectiveUnit.trim().toLowerCase() === baseShort.trim().toLowerCase();
 
         return (
           <div className="space-y-2">
             <div className="grid grid-cols-4 gap-3">
               <label className="block space-y-1">
                 <span className="text-sm">Qadoq turi</span>
-                <select className="field" {...register('package_type')}>
-                  <option value="">Asosiy birlik ({baseShort})</option>
-                  <option value="karopka">Karopka</option>
-                  <option value="xalta">Xalta</option>
-                  <option value="qop">Qop</option>
-                  <option value="pachka">Pachka</option>
-                  <option value="blok">Blok</option>
+                <select
+                  className="field"
+                  {...packReg}
+                  onChange={(e) => {
+                    void packReg.onChange(e);
+                    const nextType = e.target.value;
+                    if (!nextType) {
+                      setValue('pack_quantity', '1', { shouldDirty: true });
+                      setPackHint(null);
+                      return;
+                    }
+                    const curShort = baseShort.trim().toLowerCase();
+                    if (
+                      nextType.trim().toLowerCase() === curShort &&
+                      donaUnit &&
+                      selectedUnitId !== donaUnit.id
+                    ) {
+                      setValue('unit', donaUnit.id, { shouldDirty: true });
+                      setPackHint(
+                        `Ichki birlik "${donaUnit.short_name}" qilib moslandi.`,
+                      );
+                    } else {
+                      setPackHint(null);
+                    }
+                  }}
+                >
+                  <option value="">Qadoqsiz ({baseShort})</option>
+                  {CONTAINER_PACK_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
                   {rawPackType && !standardPackTypes.has(rawPackType) && (
                     <option value={rawPackType}>{rawPackType}</option>
                   )}
                 </select>
+                {formState.errors.package_type?.message && (
+                  <span className="text-xs text-danger">
+                    {formState.errors.package_type.message}
+                  </span>
+                )}
               </label>
               <label className="block space-y-1">
                 <span className="text-sm">Ichidagi soni ({baseShort})</span>
@@ -409,10 +507,25 @@ function ProductFormFields({
                   onKeyDown={(e) => {
                     if (e.key === '.' || e.key === ',') e.preventDefault();
                   }}
-                  {...register('pack_quantity', {
-                    validate: (v) =>
-                      !v || Number.isInteger(Number(v)) || 'Butun son kiriting',
-                  })}
+                  {...packQtyReg}
+                  onChange={(e) => {
+                    void packQtyReg.onChange(e);
+                    const nextQty = parseInt(String(e.target.value || '1'), 10);
+                    const curShort = baseShort.trim().toLowerCase();
+                    if (
+                      nextQty > 1 &&
+                      CONTAINER_NAMES.has(curShort) &&
+                      donaUnit &&
+                      selectedUnitId !== donaUnit.id &&
+                      (!rawPackType || rawPackType.trim().toLowerCase() === curShort)
+                    ) {
+                      setValue('package_type', curShort, { shouldDirty: true });
+                      setValue('unit', donaUnit.id, { shouldDirty: true });
+                      setPackHint(
+                        `Avtomatik moslandi: 1 ${curShort} = ${nextQty} ${donaUnit.short_name}.`,
+                      );
+                    }
+                  }}
                 />
                 {formState.errors.pack_quantity?.message && (
                   <span className="text-xs text-danger">
@@ -447,9 +560,21 @@ function ProductFormFields({
               </label>
             </div>
 
-            {packQtyNum > 1 && (
+            {packHint && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                {packHint}
+              </div>
+            )}
+
+            {packQtyNum > 1 && !sameUnitConflict && (
               <div className="rounded-lg border border-brand/30 bg-brand/5 p-2.5 text-xs text-brand-700 dark:text-brand-300">
                 1 {effectiveUnit} ichida <strong>{packQtyNum} {baseShort}</strong> bor (kirim va chiqim to&apos;g&apos;ridan-to&apos;g&apos;ri <strong>{effectiveUnit}</strong> hisobida yuritiladi).
+              </div>
+            )}
+
+            {sameUnitConflict && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                Qadoq turi (&quot;{effectiveUnit}&quot;) va ichki o&apos;lchov birligi (&quot;{baseShort}&quot;) bir xil bo&apos;lmasin — qadoq turi va ichki birlikni (masalan, <strong>dona</strong>) turlicha tanlang.
               </div>
             )}
           </div>

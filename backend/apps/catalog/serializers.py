@@ -237,6 +237,7 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
                     {"bonus_trigger_qty": "Bonus berilishi uchun minimal xarid va bonus miqdori 0 dan katta bo'lishi kerak."}
                 )
 
+        self._validate_packaging(attrs)
         self._validate_min_not_above_retail(attrs)
         # MANAGER narx/foizni o'zgartirmaydi — faqat SUPER_ADMIN.
         request = self.context.get("request")
@@ -257,6 +258,27 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
                 }
             )
         return attrs
+
+    def _validate_packaging(self, attrs: dict) -> None:
+        pack_qty = attrs.get("pack_quantity", getattr(self.instance, "pack_quantity", Decimal("1")))
+        if not pack_qty or Decimal(str(pack_qty)) <= Decimal("1"):
+            return
+        unit = attrs.get("unit", getattr(self.instance, "unit", None))
+        pack_type = (
+            attrs["package_type"]
+            if "package_type" in attrs
+            else getattr(self.instance, "package_type", "")
+        )
+        pack_clean = (pack_type or "").strip().lower()
+        unit_short = (getattr(unit, "short_name", "") or "").strip().lower()
+        if not pack_clean:
+            raise serializers.ValidationError(
+                {"package_type": "Qadoqdagi soni 1 dan katta bo'lsa, qadoq turini tanlang."}
+            )
+        if unit_short and pack_clean == unit_short:
+            raise serializers.ValidationError(
+                {"package_type": "Qadoq turi va ichki o'lchov birligi bir xil bo'lmasin."}
+            )
 
     def _validate_min_not_above_retail(self, attrs: dict) -> None:
         """CLAUDE.md 7.1: chakana narxda sotish min_price qoidasini buzmasligi kerak."""
