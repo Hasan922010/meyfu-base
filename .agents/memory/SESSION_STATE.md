@@ -343,11 +343,15 @@
     - **Frontend (`format.ts`, `ProductForm.tsx`, `ProductTable.tsx`, `ProductLineEditor.tsx`, `SaleProductList.tsx`, `NewOrderPage.tsx`, `PriceFormulaCard.tsx`):** `packConversionLabel` umumiy helperi qo‘shildi (bir xil birliklarda tenglama ko‘rsatilmaydi); `ProductForm` ga `quti` qadoq turi hamda `xalta`/`quti` + `pack_quantity > 1` kiritilganda avtomatik `Qadoq turi: xalta/quti, Ichki birlik: dona` moslashishi va qadoqsiz holatda `pack_quantity=1` qoidalari qo‘shildi.
     - **Verifikatsiya:** `pytest` (**708/708**), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (**69 fayl / 289 test**), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`).
 
+51. **OpenStreetMap Xarita `403 Access blocked` (`Referrer-Policy`) Muammosi Tuzatildi:**
+    - `docker/nginx/nginx.conf`: Barcha 5 ta blokdagi `Referrer-Policy "same-origin"` -> `"strict-origin-when-cross-origin"` ga o‘zgartirildi, shunda `https://tile.openstreetmap.org` ga ketadigan xarita so‘rovlarida domen `Referer` yuboriladi.
+    - `backend/tests/test_deploy_config.py`: `test_nginx_referrer_policy_allows_external_map_tiles` qo‘shildi (`27/27 passed`, `ruff` 0 xato).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`708` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`709` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `289` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `289` test)
 - **Deploy hujjati:** `replica/deploy.md`

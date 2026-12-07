@@ -272,3 +272,11 @@ def test_replit_production_has_no_wildcard_host() -> None:
         debug=False, REPLIT_DOMAINS="app.replit.dev",
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_nginx_referrer_policy_allows_external_map_tiles() -> None:
+    """OpenStreetMap 403 Blocked xatosi chiqmasligi uchun cross-origin Referer yuborilishi shart."""
+    conf = (REPO_ROOT / "docker/nginx/nginx.conf").read_text(encoding="utf-8")
+    assert 'Referrer-Policy "same-origin"' not in conf
+    assert 'Referrer-Policy "no-referrer"' not in conf
+    assert 'Referrer-Policy "strict-origin-when-cross-origin"' in conf
