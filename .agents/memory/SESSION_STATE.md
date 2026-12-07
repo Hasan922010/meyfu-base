@@ -329,6 +329,7 @@
 48. **WebSocket `redis.exceptions.TimeoutError` (#3) va Caddy Let's Encrypt (#4) Tuzatildi:**
     - `backend/config/settings/base.py`: `CHANNEL_LAYERS` ga `socket_timeout: 15`, `socket_connect_timeout: 5` qo‘shildi (`redis-py 8.2` da `DEFAULT_SOCKET_TIMEOUT=5` `channels_redis` `brpop_timeout=5` bilan to‘qnashib WebSocket’ni har 6-10s da uzib yuborayotgan edi); `backend/tests/test_realtime.py` da regressiya testi qo‘shildi (`705/705 pytest` + `ruff` 0 xato).
     - VPS `/etc/caddy/Caddyfile` ga `acme_ca https://acme-v02.api.letsencrypt.org/directory` qo‘shilib ZeroSSL 422 xatoliklari yo‘qotildi; VPS da `7.5s` bo‘sh kutishdan keyingi `WS_REDIS_ROUNDTRIP_OK` hamda uzluksiz `WSCONNECT` tasdiqlandi.
+    - Caddy backoff reset (`systemctl restart caddy`), `http://127.0.0.1, http://localhost` HTTP healthcheck ruxsati (`LOCAL_HTTP:200`, `PUBLIC_HTTP:200`) va o‘z-o‘zini o‘chiruvchi 5 daqiqalik `/usr/local/sbin/caddy-cert-watch.sh` (`/etc/cron.d/caddy-cert-watch`) qo‘shildi — `.uz` bosh serverlari (`ns1..ns4.uz`) `meyfubase.uz` ni chiqarishi bilanoq SSL avtomatik olinadi (`whois` `Status: ACTIVE`, `Updated Date: 07-Dec-2026`).
 
 ---
 
