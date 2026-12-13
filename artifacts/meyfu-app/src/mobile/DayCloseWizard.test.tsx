@@ -98,9 +98,15 @@ describe('DayCloseWizard — 3 Bosqichli Ergonomik Kun Yopish', () => {
     expect(screen.getByText('Bugungi tushumlar hisobi')).toBeInTheDocument();
     expect(screen.getAllByText(/950 000/).length).toBeGreaterThanOrEqual(1);
 
+    // Katta son yozishda guruhlab ko'rsatiladi: 500000 -> "500 000"
+    const cashInput = screen.getByLabelText<HTMLInputElement>('Topshirilayotgan naqd');
+    fireEvent.change(cashInput, { target: { value: '500000' } });
+    expect(cashInput.value).toBe('500 000');
+
     // Kutilgan summani qo'yish
     const setExpectedBtn = screen.getByRole('button', { name: "Kutilgan summani qo'yish" });
     fireEvent.click(setExpectedBtn);
+    expect(cashInput.value).toBe('950 000');
 
     expect(screen.getByText(/Kassa farqi yo'q/)).toBeInTheDocument();
 

@@ -8,6 +8,7 @@ import { unsentCount } from '@/offline/outbox';
 import { extractApiError } from '@/shared/api/client';
 import { dayCloseApi } from '@/shared/api/reports';
 import { warehouseApi } from '@/shared/api/warehouse';
+import { AmountInput } from '@/shared/components/AmountInput';
 import { DataState } from '@/shared/components/DataState';
 import { money } from '@/shared/lib/format';
 
@@ -59,7 +60,7 @@ export function DayCloseWizard(): ReactElement {
       })),
     );
     // "906000.00" ru-lokalda "906000,00" ko'rinardi — butun so'm (UX m2)
-    setCashHanded(data.cash_expected != null ? String(Number(data.cash_expected)) : '');
+    setCashHanded(data.cash_expected != null ? String(Math.round(Number(data.cash_expected))) : '');
     setInitialised(true);
   }, [data, initialised]);
 
@@ -372,18 +373,20 @@ export function DayCloseWizard(): ReactElement {
               <button
                 type="button"
                 className="text-xs text-brand font-semibold hover:underline"
-                onClick={() => setCashHanded(data?.cash_expected != null ? String(Number(data.cash_expected)) : '')}
+                onClick={() =>
+                  setCashHanded(
+                    data?.cash_expected != null ? String(Math.round(Number(data.cash_expected))) : '',
+                  )
+                }
               >
                 Kutilgan summani qo'yish
               </button>
             </div>
-            <input
-              className="field min-h-[48px] text-xl font-black text-center"
-              type="number"
-              inputMode="decimal"
-              aria-label="Topshirilayotgan naqd"
+            <AmountInput
+              className="min-h-[48px] text-xl font-black text-center"
+              ariaLabel="Topshirilayotgan naqd"
               value={cashHanded}
-              onChange={(e) => setCashHanded(e.target.value)}
+              onChange={setCashHanded}
             />
           </div>
           <div

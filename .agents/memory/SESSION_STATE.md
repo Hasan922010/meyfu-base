@@ -419,6 +419,10 @@
     - `useSync.ts`, `SyncBadge.tsx`, `MobileLayout.tsx`, `useEventStream.ts`, `offline/README.md`: birinchi `FAILED`/`CONFLICT` xatoda `SyncBadge` darhol ogohlantiradi (`attentionCount`), `MobileLayout` da `fullSync(3 * 60_000)` TTL qo‘llandi, WebSocket `loading.confirmed` (`pullVanStock`) va `order.*` (`pullOrdersToDeliver`) keshni yangilaydi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
     - **Verifikatsiya:** `.venv/bin/pytest backend/` (**720 passed in 46.66s**), `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes`), `sync-frontend.sh --check` (`OK`), Docker frontend builder (`tsc -b && vite build`, `eslint . --max-warnings 0`, `vitest run`: **69 fayl / 296 test 100% o‘tdi**) hamda `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir OK).
 
+62. **Kunni Yopishda (`DayCloseWizard`) Topshiriladigan Pul Maydoni Guruhlab Ko‘rsatildi:**
+    - `DayCloseWizard.tsx` da oddiy `<input type="number">` mavjud `AmountInput` komponentiga almashtirildi (`500000` -> `500 000` + pastda so‘z bilan), `cash_expected` initialization `Math.round` bilan butun so‘mga moslandi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
+    - **Verifikatsiya:** `DayCloseWizard.test.tsx` da `500000` → `500 000` testi qo‘shildi; Docker builder ichida `eslint . --max-warnings 0` (0 xato), `tsc -b && vite build`, `vitest run` (**69 fayl / 296 test**), `sync-frontend.sh --check` (`OK`), `docker compose build nginx` (OK).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
