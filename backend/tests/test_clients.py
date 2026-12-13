@@ -405,3 +405,84 @@ def test_opening_balance_denies_off_route_field_staff(distributor, routed_client
     assert resp.status_code == 403
     assert resp.data["error"]["code"] == "CLIENT_NOT_ON_ROUTE"
 
+
+@pytest.mark.django_db
+def test_django_admin_can_adjust_client_current_debt(admin_client, admin_user, van_stocked):
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from django.contrib import admin
+    from django.urls import reverse
+
+    from apps.clients.admin import ClientAdmin
+    from apps.clients.models import Client
+    from apps.core.models import AuditLog
+    from apps.core.services.integrity import run_integrity_check
+    from apps.sales.models import Debt
+    from apps.sales.services.debt import adjust_client_debt
+
+    target = van_stocked["client"]
+    admin_site = ClientAdmin(Client, admin.site)
+    assert "current_debt" not in admin_site.get_readonly_fields(None, target)
+    assert "current_debt" in admin_site.list_editable
+
+    # 1. Django Admin HTTP changelist & change sahifasi ochiladi va manfiy qarz rad etiladi
+    changelist_url = reverse("admin:clients_client_changelist")
+    change_url = reverse("admin:clients_client_change", args=[target.pk])
+    assert admin_client.get(changelist_url).status_code == 200
+    assert admin_client.get(change_url).status_code == 200
+
+    req = SimpleNamespace(user=admin_user)
+    form_cls = admin_site.get_form(req, obj=target)
+    bad_form = form_cls(
+        data={
+            "name": target.name,
+            "client_type": target.client_type,
+            "debt_limit": str(target.debt_limit),
+            "current_debt": "-500",
+            "advance_balance": str(target.advance_balance),
+            "route_order": str(target.route_order),
+        },
+        instance=target,
+    )
+    assert not bad_form.is_valid()
+    assert "current_debt" in bad_form.errors
+
+    # 2. ClientAdmin.save_model orqali oshirish (0 -> 250000) va kamaytirish (250000 -> 100000 -> 0)
+    form_up = form_cls(
+        data={
+            "name": target.name,
+            "client_type": target.client_type,
+            "debt_limit": str(target.debt_limit),
+            "current_debt": "250000",
+            "advance_balance": str(target.advance_balance),
+            "route_order": str(target.route_order),
+        },
+        instance=target,
+    )
+    assert form_up.is_valid(), form_up.errors
+    admin_site.save_model(req, form_up.save(commit=False), form_up, change=True)
+    target.refresh_from_db()
+    assert target.current_debt == Decimal("250000")
+    assert Debt.objects.filter(client=target, remaining=Decimal("250000")).exists()
+
+    adjust_client_debt(client=target, target_debt=Decimal("100000"), user=admin_user)
+    target.refresh_from_db()
+    assert target.current_debt == Decimal("100000")
+    debt = Debt.objects.get(client=target)
+    assert debt.amount == Decimal("100000")
+    assert debt.remaining == Decimal("100000")
+    assert debt.status == "ACTIVE"
+
+    adjust_client_debt(client=target, target_debt=Decimal("0"), user=admin_user)
+    target.refresh_from_db()
+    debt.refresh_from_db()
+    assert target.current_debt == Decimal("0")
+    assert debt.remaining == Decimal("0")
+    assert debt.status == "PAID"
+
+    # AuditLog yozilgan va yaxlitlik tekshiruvi toza
+    assert AuditLog.objects.filter(action="client.debt_adjusted", object_id=str(target.pk)).count() == 3
+    report = run_integrity_check()
+    assert not any(m["kind"] == "client_debt" for m in report["mismatches"])
+

@@ -443,3 +443,65 @@ def client_opening_bulk(*, rows: list[dict], note: str, user, branch=None) -> di
             )
     audit_bulk(user=user, kind="client", note=note, changes=changes)
     return bulk_result(changes)
+
+
+@transaction.atomic
+def adjust_client_debt(
+    *,
+    client: Client,
+    target_debt: Decimal,
+    user=None,
+    note: str = "Django Admin tuzatish",
+) -> Decimal:
+    """Mijozning joriy qarzini (`Debt` yozuvlari bilan mos holda) belgilangan qiymatga keltiradi."""
+    target_debt = Decimal(target_debt)
+    if target_debt < _ZERO:
+        raise BusinessError(
+            message="Mijoz qarzi manfiy bo'lishi mumkin emas.",
+            code="INVALID_AMOUNT",
+        )
+
+    locked = Client.objects.select_for_update().get(pk=client.pk)
+    before_debt = locked.current_debt
+    actual_remaining = (
+        Debt.objects.filter(client=locked, is_deleted=False).aggregate(s=Sum("remaining"))["s"]
+        or _ZERO
+    )
+    delta = target_debt - actual_remaining
+
+    if delta > _ZERO:
+        create_opening_debt(client=locked, amount=delta, note=note, user=user)
+    elif delta < _ZERO:
+        left = -delta
+        # Avval sotuvsiz boshlang'ich qarzlarni, yetmasa oxirgi ochiq sotuv qarzlarini kamaytiramiz
+        open_debts = (
+            Debt.objects.select_for_update()
+            .filter(client=locked, is_deleted=False, remaining__gt=_ZERO)
+            .order_by(F("sale_id").asc(nulls_first=True), "-created_at", "-pk")
+        )
+        for debt in open_debts:
+            cut = min(left, debt.remaining)
+            debt.amount -= cut
+            debt.recalc()
+            debt.save(update_fields=["amount", "remaining", "status", "updated_at"])
+            left -= cut
+            if left <= _ZERO:
+                break
+
+    Client.objects.filter(pk=locked.pk).update(current_debt=target_debt)
+    client.current_debt = target_debt
+
+    if before_debt != target_debt or delta != _ZERO:
+        AuditLog.objects.create(
+            user=user,
+            action="client.debt_adjusted",
+            model_name="Client",
+            object_id=str(locked.pk),
+            changes={
+                "before": str(before_debt),
+                "after": str(target_debt),
+                "delta": str(delta),
+                "note": note,
+            },
+        )
+    return target_debt

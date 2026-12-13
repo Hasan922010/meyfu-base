@@ -402,11 +402,16 @@
     - `docker/Dockerfile` da `pip install` tarmoq timeout sababli yiqilmasligi uchun `--default-timeout=120 --retries 5` qo‘shildi.
     - `docker compose config --quiet`, `docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet`, `bash scripts/sync-frontend.sh --check` va `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir) muvaffaqiyatli yig‘ildi.
 
+59. **Django Admin Orqali Mijoz Joriy Qarzini (`current_debt`) Tuzatish (`clients/admin.py`, `sales/services/debt.py`):**
+    - `adjust_client_debt()` servisi qo‘shildi: `current_debt` oshirilsa `create_opening_debt` orqali sotuvsiz `Debt` ochadi, kamaytirilsa avval boshlang‘ich qarzlarni (`sale=None`), yetmasa oxirgi ochiq sotuv qarzlarining `amount`/`remaining`/`status` qiymatlarini moslashtiradi va `AuditLog` (`client.debt_adjusted`) yozadi (`SUM(Debt.remaining) == Client.current_debt` yaxlitligi saqlanadi).
+    - `ClientAdmin` da `readonly_fields = ("current_debt",)` olib tashlandi, `list_editable = ("current_debt",)` hamda manfiy qiymatni bloklovchi `ClientAdminForm.clean_current_debt` qo‘shildi; boshqa maydonlar saqlanganda parallel sotuv/to‘lovdan kelgan `current_debt` ustiga yozilib ketmasligi ta’minlandi.
+    - **Verifikatsiya:** `test_clients.py` ga `test_django_admin_can_adjust_client_current_debt` qo‘shildi; `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), `pytest backend/tests/test_clients.py backend/tests/test_sales.py backend/tests/test_finance.py` (`75 passed in 11.28s`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`717` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`718` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `293` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `293` test)
 - **Deploy hujjati:** `replica/deploy.md`
