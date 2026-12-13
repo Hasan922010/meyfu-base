@@ -11,12 +11,11 @@ import { money } from '@/shared/lib/format';
 import { useAuthStore } from '@/shared/store/authStore';
 import type { Product } from '@/shared/types/catalog';
 
-type Draft = { wholesale_price: string; retail_price: string; min_price: string };
+type Draft = { wholesale_price: string; retail_price: string };
 
 const FIELDS: Array<{ key: keyof Draft; label: string }> = [
   { key: 'wholesale_price', label: 'Optom' },
   { key: 'retail_price', label: 'Chakana' },
-  { key: 'min_price', label: 'Minimal' },
 ];
 
 /** Filial narxlari: bo'sh qoldirilsa — umumiy narx amal qiladi (v5: A7). */
@@ -111,7 +110,6 @@ function PriceRow({
   const [draft, setDraft] = useState<Draft>({
     wholesale_price: current?.wholesale_price ?? '',
     retail_price: current?.retail_price ?? '',
-    min_price: current?.min_price ?? '',
   });
   const filled = FIELDS.every((f) => draft[f.key] !== '');
   const empty = FIELDS.every((f) => draft[f.key] === '');
@@ -135,8 +133,7 @@ function PriceRow({
         )}
       </td>
       <td className="whitespace-nowrap p-3 text-right text-xs text-gray-500">
-        {money(product.wholesale_price)} / {money(product.retail_price)} /{' '}
-        {money(product.min_price)}
+        {money(product.wholesale_price)} / {money(product.retail_price)}
       </td>
       {FIELDS.map((f) => (
         <td key={f.key} className="p-2">

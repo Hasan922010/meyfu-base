@@ -132,7 +132,6 @@ class SaleItem(BaseModel):
     )
     amount = models.DecimalField(_("summa"), **_MONEY, default=_ZERO)
     profit = models.DecimalField(_("foyda"), **_MONEY, default=_ZERO)
-    below_min_price = models.BooleanField(_("minimal narxdan past"), default=False)
     is_bonus = models.BooleanField(_("bonus tovar (bepul)"), default=False, db_index=True)
 
     class Meta:

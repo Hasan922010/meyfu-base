@@ -167,7 +167,6 @@ const distributor: RoleGuide = {
           k: 'list',
           items: [
             'Mashina qoldig\'ida yo\'q tovar sotilmaydi.',
-            'Minimal narxdan past sotishga ruxsat faqat admin ruxsat bergan bo\'lsa ishlaydi.',
             'Bloklangan mijozga faqat naqd savdo qilish mumkin.',
           ],
         },
@@ -395,7 +394,7 @@ const admin: RoleGuide = {
           k: 'list',
           items: [
             'Yagona tannarx (cost_price): tovarning haqiqiy tannarxi.',
-            'Sotuv narxlari: Standart optom narx, chakana narx va minimal narx (ruxsatsiz bundan past sotib bo\'lmaydi).',
+            'Sotuv narxlari: Standart optom narx va chakana narx.',
             'Qadoq birligi: mahsulot qadog\'i nomi (karopka, pachka, qop) va bitta qadoqdagi dona soni (masalan 1 karopka = 12 dona).',
           ],
         },
@@ -420,7 +419,7 @@ const admin: RoleGuide = {
             'Zakaz olgani uchun % — buyurtma oluvchi agentlar uchun stavka (masalan 2.5%).',
             'Yetkazib bergani uchun % — haydovchi-tarqatuvchilar uchun stavka (masalan 1.5%).',
             'Fiks asosiy oylik maosh (oklad) — omborchi, buxgalter va boshqa xodimlar uchun.',
-            'Kunlik xarajat limiti, ruxsat etilgan qarz limiti va minimal narxdan past sotish ruxsati.',
+            'Kunlik xarajat limiti va ruxsat etilgan qarz limiti.',
           ],
         },
         { k: 'img', src: IMG('admin-03-staff-commission.png'), caption: 'Xodim komissiya stavkalari' },

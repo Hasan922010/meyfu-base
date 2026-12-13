@@ -77,7 +77,7 @@ def test_van_stock_my_query_count_is_bounded(
         p = Product.objects.create(
             name=f"Mahsulot {i}", sku=f"SKU-{i}", category=catalog["category"],
             unit=catalog["unit"], cost_price="1000", wholesale_price="1500",
-            retail_price="2000", min_price="1200",
+            retail_price="2000",
         )
         VanStock.objects.create(
             distributor=van_stocked["distributor"], product=p, quantity=Decimal("5")
@@ -126,7 +126,6 @@ def test_integrity_check_post_query_count_is_bounded(
             cost_price="1000",
             wholesale_price="1500",
             retail_price="2000",
-            min_price="1200",
         )
         VanStock.objects.create(distributor=distributor, product=p, quantity=Decimal("5"))
     DistributorWallet.objects.get_or_create(distributor=distributor, defaults={"balance": Decimal("1")})

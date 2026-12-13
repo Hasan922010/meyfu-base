@@ -21,20 +21,20 @@ def test_notify_admins_reaches_all_admins(admin_user, manager, distributor):
 
 
 @pytest.mark.django_db
-def test_flagged_sale_notifies_admins(auth_api, admin_user, van_stocked, distributor):
-    distributor.distributor_profile.can_sell_below_price = True
-    distributor.distributor_profile.save()
-    client, product = van_stocked["client"], van_stocked["product"]
+def test_flagged_sale_notifies_admins(admin_user, van_stocked, distributor, routed_clients):
+    from decimal import Decimal
 
-    resp = auth_api.post(
-        "/api/v1/sales/",
-        {
-            "client": str(client.id), "payment_type": "NAQD",
-            "items": [{"product": str(product.id), "quantity": "5", "price": "20000"}],
-        },
-        format="json",
+    from apps.sales.services.sale import SaleLine, create_sale
+
+    # Offline sotuv boshqa marshrutdagi mijozga urilsa FLAGGED bo'ladi va adminlarga xabar boradi
+    res = create_sale(
+        distributor=distributor,
+        client=routed_clients["other_client"],
+        payment_type="NAQD",
+        lines=[SaleLine(product=van_stocked["product"], quantity=Decimal("5"), price=Decimal("25000"))],
+        strict=False,
     )
-    assert resp.status_code == 201
+    assert res.sale.flagged is True
     assert Notification.objects.filter(
         user=admin_user, type="sale.flagged"
     ).exists()

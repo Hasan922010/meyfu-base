@@ -172,11 +172,6 @@ class DebtLimitExceeded(BusinessError):
     default_detail = "Mijoz qarz limitidan oshib ketdi."
 
 
-class PriceBelowMinimum(BusinessError):
-    default_code = "PRICE_BELOW_MINIMUM"
-    default_detail = "Narx minimal narxdan past."
-
-
 def _error_body(code: str, message: str, details: Any) -> dict[str, Any]:
     return {
         "success": False,

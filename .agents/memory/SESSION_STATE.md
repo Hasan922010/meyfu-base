@@ -355,13 +355,22 @@
       - `saveSaleLocal` va `fulfillOrderLocal` Dexie tranzaksiyasida lokal `db.clients.advance_balance` ni ham kamaytiradigan qilindi; `NewSalePage` va `MyOrdersPage` (`FulfillScreen`) `advanceUsed`/`payable` hisob-kitobi, `ARALASH` qarz validatsiyasi, UI ko‘rsatkichlari va `ReceiptDoc` (`Avansdan yechildi` qatori) qo‘shildi; admin `SalesPage.tsx` da `advance_used > 0` holati ko‘rsatildi.
     - **Verifikatsiya:** `pytest` (`711` test yig‘ildi va 100% o‘tdi), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `291` test), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`).
 
+53. **Minimal Narx (`min_price`) Butunlay Olib Tashlandi va Omborchi Uchun Haqdor Mijozlar Filtri Qo‘shildi:**
+    - **Backend (`catalog`, `sales`, `users`, `warehouse`, `core`):**
+      - `Product.min_price`, `ProductPrice.min_price`, `BranchPrice.min_price` (`catalog/0009`), `SaleItem.below_min_price` (`sales/0011`) va `DistributorProfile.can_sell_below_price` (`users/0013`) maydonlari hamda migratsiyalar bilan butunlay olib tashlandi.
+      - `create_sale` (va uning ichida buyurtmani yetkazish/tasdiqlash `fulfill_order` hamda `give_order_on_debt`), `ProductSerializer`, `BranchPriceSerializer`, `product_import.py`, `pricing.py`, `filters.py` va `PriceBelowMinimum` xatosidan minimal narx tekshiruvi to‘liq chiqarib tashlandi.
+    - **Frontend (`SaleProductList.tsx`, `NewSalePage.tsx`, `BranchPricesPage.tsx`, `StaffForm.tsx`, `offline/db.ts`, `sync.ts`, `guides.ts`, `MyClientsPage.tsx`):**
+      - Barcha `min_price`, `can_sell_below_price` maydonlari va sotuvdagi minimal narx ogohlantirishi olib tashlandi.
+      - `MyClientsPage.tsx`: `Jami mijoz haqdorligi (avans)` qatori bosiladigan tugmaga aylantirilib, ustiga bosilganda faqat haqdor (`advance_balance > 0`) mijozlarni filterlab ko‘rsatadigan (`aria-pressed`) toggle qo‘shildi.
+    - **Verifikatsiya:** `pytest` (`708` test yig‘ildi va 100% o‘tdi), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `292` test), `vite build` (`OK`, 132 entries), `sync-frontend.sh --sync & --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`711` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `291` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `291` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`708` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `292` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `292` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

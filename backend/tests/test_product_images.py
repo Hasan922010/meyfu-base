@@ -138,7 +138,7 @@ def test_product_without_images_sync_ok(manager_api, catalog):
     # Boshqa mahsulot — rasmsiz
     other = Product.objects.create(
         name="Rasmsiz", sku="NOIMG", category=catalog["category"],
-        unit=catalog["unit"], retail_price="1000", min_price="900",
+        unit=catalog["unit"], retail_price="1000",
     )
     resp = manager_api.get("/api/v1/sync/catalog/")
     row = next(

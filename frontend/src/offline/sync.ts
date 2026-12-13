@@ -59,7 +59,6 @@ export async function pullReferenceData(): Promise<void> {
         unit: p.unit_name,
         retail_price: p.retail_price,
         wholesale_price: p.wholesale_price,
-        min_price: p.min_price,
         cost_price: p.cost_price,
         available_stock: p.available_stock,
         pack_quantity: p.pack_quantity ?? '1',

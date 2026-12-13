@@ -51,7 +51,6 @@ const PRODUCT = {
   cost_price: '22000.00',
   wholesale_price: '26000.00',
   retail_price: '30000.00',
-  min_price: '25000.00',
   pack_quantity: '1.000',
   commission_percent: '0.00',
   min_stock_alert: '20.000',

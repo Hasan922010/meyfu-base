@@ -417,7 +417,6 @@ export function NewSalePage(): ReactElement {
             van={van}
             cart={cart}
             priceOf={(id) => Number(suggestedPrice(id) || 0)}
-            minPriceOf={(id) => Number(productMap.get(id)?.min_price ?? 0)}
             thumbOf={(id) => thumbById.get(id)}
             packInfoOf={(id) => {
               const p = productMap.get(id);

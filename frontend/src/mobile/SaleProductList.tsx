@@ -22,8 +22,6 @@ interface Props {
   /** Standart (optom) narx */
   priceOf: (productId: string) => number;
   thumbOf: (productId: string) => string | null | undefined;
-  /** Minimal narx (0 — cheklov yo'q). Pastroq narx darhol ko'rsatiladi (FE-106). */
-  minPriceOf?: (productId: string) => number;
   /** Qadoq ma'lumotlari (dona/karopka ko'rsatish uchun) */
   packInfoOf?: (productId: string) => { package_type?: string | undefined; pack_quantity?: string | number | undefined } | undefined;
   onChange: (cart: CartLine[], notice: string) => void;
@@ -36,7 +34,6 @@ export function SaleProductList({
   cart,
   priceOf,
   thumbOf,
-  minPriceOf,
   packInfoOf,
   onChange,
 }: Props): ReactElement {
@@ -98,12 +95,7 @@ export function SaleProductList({
     const unitLabel = productUnitLabel({ ...packInfo, unit: v.unit });
     if (field === 'price') {
       const storedVal = Math.round(value * 100) / 100;
-      const minAllowed = minPriceOf?.(v.product) ?? 0;
-      const notice =
-        minAllowed > 0 && storedVal < minAllowed
-          ? `Minimal narx ${money(minAllowed)} — bu sotuv admin ko‘rigiga belgilanadi`
-          : '';
-      onChange(setLinePrice(cart, v.product, storedVal), notice);
+      onChange(setLinePrice(cart, v.product, storedVal), '');
       return;
     }
 

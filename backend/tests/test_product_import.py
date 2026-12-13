@@ -12,8 +12,7 @@ from apps.catalog.models import Product, ProductPrice
 from apps.core.models import AuditLog
 
 URL = "/api/v1/products/import/"
-HEADER = ["artikul", "nomi", "kategoriya", "birlik", "optom narx", "chakana narx",
-          "minimal narx"]
+HEADER = ["artikul", "nomi", "kategoriya", "birlik", "optom narx", "chakana narx"]
 
 
 def _xlsx(rows: list[list]) -> SimpleUploadedFile:
@@ -39,7 +38,7 @@ def _post(client, rows: list[list], dry_run: bool):
 @pytest.mark.django_db
 def test_dry_run_writes_nothing(manager_api):
     resp = _post(manager_api, [HEADER, ["NEW-1", "Fairy 1L", "Idish", "dona", 15000,
-                                        18000, 14000]], dry_run=True)
+                                        18000]], dry_run=True)
 
     assert resp.status_code == 200
     data = resp.json()["data"]
@@ -50,7 +49,7 @@ def test_dry_run_writes_nothing(manager_api):
 @pytest.mark.django_db
 def test_import_creates_product_and_lookups(manager_api):
     resp = _post(manager_api, [HEADER, ["NEW-1", "Fairy 1L", "Idish", "litr", 15000,
-                                        18000, 14000]], dry_run=False)
+                                        18000]], dry_run=False)
 
     assert resp.status_code == 200
     product = Product.objects.get(sku="NEW-1")
@@ -63,8 +62,8 @@ def test_import_creates_product_and_lookups(manager_api):
 @pytest.mark.django_db
 def test_row_error_rolls_back_whole_file(manager_api):
     rows = [HEADER,
-            ["OK-1", "Yaxshi", "Idish", "dona", 1000, 1200, 900],
-            ["BAD-1", "Yomon", "Idish", "dona", "abc", 1200, 900]]
+            ["OK-1", "Yaxshi", "Idish", "dona", 1000, 1200],
+            ["BAD-1", "Yomon", "Idish", "dona", "abc", 1200]]
 
     data = _post(manager_api, rows, dry_run=False).json()["data"]
 
@@ -75,7 +74,7 @@ def test_row_error_rolls_back_whole_file(manager_api):
 
 @pytest.mark.django_db
 def test_manager_cannot_change_existing_price(manager_api, catalog):
-    rows = [HEADER, ["PWD-3KG", "Test kukun 3kg", "", "", 99999, 28000, 24000]]
+    rows = [HEADER, ["PWD-3KG", "Test kukun 3kg", "", "", 99999, 28000]]
 
     data = _post(manager_api, rows, dry_run=False).json()["data"]
 
@@ -86,7 +85,7 @@ def test_manager_cannot_change_existing_price(manager_api, catalog):
 
 @pytest.mark.django_db
 def test_super_admin_price_change_is_logged(admin_api, catalog):
-    rows = [HEADER, ["PWD-3KG", "Test kukun 3kg", "", "", 26000, 28000, 24000]]
+    rows = [HEADER, ["PWD-3KG", "Test kukun 3kg", "", "", 26000, 28000]]
 
     data = _post(admin_api, rows, dry_run=False).json()["data"]
 
@@ -101,8 +100,8 @@ def test_super_admin_price_change_is_logged(admin_api, catalog):
 @pytest.mark.django_db
 def test_duplicate_sku_in_file_is_error(manager_api):
     rows = [HEADER,
-            ["DUP", "A", "Idish", "dona", 1, 2, 1],
-            ["DUP", "B", "Idish", "dona", 1, 2, 1]]
+            ["DUP", "A", "Idish", "dona", 1, 2],
+            ["DUP", "B", "Idish", "dona", 1, 2]]
 
     data = _post(manager_api, rows, dry_run=True).json()["data"]
 

@@ -78,7 +78,6 @@ def _update_product_cost(product, new_cost, user) -> None:
         cost_price=product.cost_price,
         wholesale_price=product.wholesale_price,
         retail_price=product.retail_price,
-        min_price=product.min_price,
         effective_from=timezone.now(),
         reason="Qabul tannarxi",
         created_by=user,

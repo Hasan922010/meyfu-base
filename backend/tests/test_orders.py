@@ -1078,3 +1078,36 @@ def test_give_order_on_debt_rejects_draft_loading_and_allows_after_cancel(van_st
     assert st.quantity == Decimal("7.000")
 
 
+@pytest.mark.django_db
+def test_approve_and_fulfill_order_allows_low_price_without_min_price(van_stocked):
+    from apps.orders.services.order import (
+        FulfillLine,
+        OrderLine,
+        approve_order,
+        create_order,
+        fulfill_order,
+    )
+
+    client = van_stocked["client"]
+    product = van_stocked["product"]
+    dist = van_stocked["distributor"]
+    order = create_order(
+        client=client,
+        taken_by=dist,
+        lines=[OrderLine(product=product, quantity=Decimal("2"), price=Decimal("1000"))],
+        payment_intent="NAQD",
+        place=True,
+        user=dist,
+    ).order
+    approve_order(order, user=dist)
+    item = order.items.first()
+    res = fulfill_order(
+        order,
+        [FulfillLine(item=item, delivered_quantity=Decimal("2"), price=Decimal("1000"))],
+        distributor=dist,
+        payment_type="NAQD",
+        user=dist,
+    )
+    assert res.sale.total_amount == Decimal("2000.00")
+    assert res.sale.flagged is False
+

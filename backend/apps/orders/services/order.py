@@ -5,7 +5,7 @@ istalgan ochiq holatdan → CANCELLED.
 
 Buyurtma — bu va'da: narx/qoldiq tekshiruvi yumshoq (qoldiq keyin bo'lishi mumkin).
 Yetkazishda (`fulfill_order`) haqiqiy `sales.Sale` yaratiladi va o'sha yerda barcha
-qattiq biznes qoidalari (VanStock, qarz limiti, minimal narx) qo'llanadi.
+qattiq biznes qoidalari (VanStock, qarz limiti) qo'llanadi.
 """
 from __future__ import annotations
 

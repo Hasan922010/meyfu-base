@@ -51,7 +51,6 @@ interface FormValues extends StaffInput {
   p_debt_limit?: string;
   p_daily_expense_limit?: string;
   p_vehicle_number?: string;
-  p_can_sell_below_price?: boolean;
   /** Faqat yaratishda: dastlabki hisob-kitob (ishorali) */
   p_opening_balance?: string;
 }
@@ -92,7 +91,6 @@ export function StaffForm({
           p_debt_limit: pr?.debt_limit ?? '0',
           p_daily_expense_limit: pr?.daily_expense_limit ?? '0',
           p_vehicle_number: pr?.vehicle_number ?? '',
-          p_can_sell_below_price: pr?.can_sell_below_price ?? false,
           can_receive_stock: staff.permissions?.can_receive_stock ?? staff.can_receive_stock ?? false,
           can_take_orders: staff.permissions?.can_take_orders ?? staff.can_take_orders ?? false,
           can_make_sales: staff.permissions?.can_make_sales ?? staff.can_make_sales ?? false,
@@ -168,7 +166,6 @@ export function StaffForm({
               debt_limit: v.p_debt_limit || '0',
               daily_expense_limit: v.p_daily_expense_limit || '0',
               vehicle_number: v.p_vehicle_number || '',
-              can_sell_below_price: Boolean(v.p_can_sell_below_price),
             }
           : v.role === 'ORDER_TAKER'
             ? { order_commission_percent: v.p_order_commission_percent || '0' }
@@ -385,10 +382,6 @@ export function StaffForm({
                 <input className="field" {...register('p_vehicle_number')} />
               </label>
             </div>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register('p_can_sell_below_price')} />
-              <span className="text-sm">Minimal narxdan past sotishga ruxsat</span>
-            </label>
           </div>
         )}
 

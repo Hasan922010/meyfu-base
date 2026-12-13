@@ -333,7 +333,6 @@ def convert_product_prices_to_packages() -> int:
             cost_price=(product.cost_price * pack_qty).quantize(m2),
             wholesale_price=(product.wholesale_price * pack_qty).quantize(m2),
             retail_price=(product.retail_price * pack_qty).quantize(m2),
-            min_price=(product.min_price * pack_qty).quantize(m2),
         )
         AuditLog.objects.create(
             action="product.prices_converted_to_packages",

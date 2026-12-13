@@ -58,7 +58,6 @@ describe('NewSalePage — Mobil Sotuv va Ergonomik To‘lov Oqimi', () => {
       wholesale_price: '240000',
       retail_price: '300000',
       cost_price: '240000',
-      min_price: '216000',
       pack_quantity: '12',
       package_type: 'karopka',
       is_active: true,

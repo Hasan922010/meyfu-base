@@ -45,7 +45,7 @@ _COST_FIELDS = ("commission_percent",)
 
 
 class BranchPriceSerializer(serializers.ModelSerializer):
-    """Filial narxi (markaz belgilaydi). Minimal narx chakanadan oshmasin (CLAUDE.md 7.1)."""
+    """Filial narxi (markaz belgilaydi)."""
 
     product_name = serializers.CharField(source="product.name", read_only=True)
     product_sku = serializers.CharField(source="product.sku", read_only=True)
@@ -58,7 +58,7 @@ class BranchPriceSerializer(serializers.ModelSerializer):
         model = BranchPrice
         fields = (
             "id", "branch", "branch_name", "product", "product_name", "product_sku",
-            "wholesale_price", "retail_price", "min_price", "base_wholesale_price",
+            "wholesale_price", "retail_price", "base_wholesale_price",
             "updated_at",
         )
         read_only_fields = ("id", "updated_at")
@@ -67,12 +67,6 @@ class BranchPriceSerializer(serializers.ModelSerializer):
         branch = attrs.get("branch", getattr(self.instance, "branch", None))
         if branch is not None and not branch.is_branch:
             raise serializers.ValidationError({"branch": "Faqat filial uchun narx belgilanadi."})
-        retail = attrs.get("retail_price", getattr(self.instance, "retail_price", None))
-        minimum = attrs.get("min_price", getattr(self.instance, "min_price", None))
-        if retail is not None and minimum is not None and minimum > retail:
-            raise serializers.ValidationError(
-                {"min_price": "Minimal narx chakana narxdan katta bo'lmasligi kerak."}
-            )
         return attrs
 
 
@@ -102,7 +96,7 @@ class ProductPriceSerializer(serializers.ModelSerializer):
         model = ProductPrice
         fields = (
             "id", "cost_price", "wholesale_price", "retail_price",
-            "min_price", "effective_from", "reason", "created_at",
+            "effective_from", "reason", "created_at",
         )
         read_only_fields = fields
 
@@ -186,7 +180,7 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
             "category", "category_name", "brand", "brand_name",
             "unit", "unit_name", "warehouse", "warehouse_name",
             "image", "images", "image_thumb",
-            "cost_price", "wholesale_price", "retail_price", "min_price",
+            "cost_price", "wholesale_price", "retail_price",
             "pack_quantity", "package_type",
             "order_commission_rate", "delivery_commission_rate",
             "has_bonus", "bonus_trigger_qty", "bonus_reward_qty",
@@ -223,7 +217,7 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
 
         # Agar faqat tannarx kiritilgan bo'lsa, qolgan narxlarni moslashtiramiz
         if "cost_price" in attrs:
-            for pfield in ("wholesale_price", "retail_price", "min_price"):
+            for pfield in ("wholesale_price", "retail_price"):
                 if pfield not in attrs:
                     attrs[pfield] = attrs["cost_price"]
 
@@ -238,7 +232,6 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
                 )
 
         self._validate_packaging(attrs)
-        self._validate_min_not_above_retail(attrs)
         # MANAGER narx/foizni o'zgartirmaydi — faqat SUPER_ADMIN.
         request = self.context.get("request")
         if request is None or self.instance is None:
@@ -278,21 +271,6 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
         if unit_short and pack_clean == unit_short:
             raise serializers.ValidationError(
                 {"package_type": "Qadoq turi va ichki o'lchov birligi bir xil bo'lmasin."}
-            )
-
-    def _validate_min_not_above_retail(self, attrs: dict) -> None:
-        """CLAUDE.md 7.1: chakana narxda sotish min_price qoidasini buzmasligi kerak."""
-        def current(field: str):
-            if field in attrs:
-                return attrs[field]
-            return getattr(self.instance, field, None)
-
-        retail, minimum = current("retail_price"), current("min_price")
-        if retail is None or minimum is None:
-            return
-        if minimum > retail:
-            raise serializers.ValidationError(
-                {"min_price": "Minimal narx chakana narxdan katta bo'lmasligi kerak."}
             )
 
 
@@ -347,7 +325,7 @@ class ProductLiteSerializer(BranchPricedMixin, serializers.ModelSerializer):
         model = Product
         fields = (
             "id", "name", "sku", "barcode", "unit", "warehouse", "image", "image_thumb",
-            "cost_price", "wholesale_price", "retail_price", "min_price",
+            "cost_price", "wholesale_price", "retail_price",
             "pack_quantity", "package_type", "is_active", "is_deleted", "updated_at",
         )
         read_only_fields = fields

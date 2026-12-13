@@ -38,7 +38,6 @@ def two_products(van_stocked):
         name="Yuvish geli 1L", sku="GEL-1L", category=van_stocked["category"],
         brand=van_stocked["brand"], unit=van_stocked["unit"],
         cost_price="15000", wholesale_price="20000", retail_price="24000",
-        min_price="18000",
     )
     apply_movement(
         warehouse=van_stocked["warehouse"], product=Product.objects.get(pk=p2.pk),

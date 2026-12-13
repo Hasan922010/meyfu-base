@@ -8,14 +8,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-PRICE_FIELDS = ("wholesale_price", "retail_price", "min_price")
+PRICE_FIELDS = ("wholesale_price", "retail_price")
 
 
 @dataclass(frozen=True)
 class Prices:
     wholesale_price: Decimal
     retail_price: Decimal
-    min_price: Decimal
 
 
 def branch_price_map(branch, product_ids=None) -> dict:

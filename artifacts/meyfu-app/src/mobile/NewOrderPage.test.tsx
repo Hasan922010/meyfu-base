@@ -39,7 +39,6 @@ describe('NewOrderPage — Qadoq va Dona hisob-kitobi', () => {
       wholesale_price: '300000',
       retail_price: '360000',
       cost_price: '240000',
-      min_price: '0',
       pack_quantity: '12',
       package_type: 'karopka',
       available_stock: '37',

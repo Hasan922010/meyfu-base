@@ -100,10 +100,6 @@ class Product(BaseModel):
         _("chakana narx"), **_MONEY, default=_ZERO,
         validators=[MinValueValidator(_ZERO)],
     )
-    min_price = models.DecimalField(
-        _("minimal narx"), **_MONEY, default=_ZERO,
-        validators=[MinValueValidator(_ZERO)],
-    )
 
     pack_quantity = models.DecimalField(
         _("qadoqdagi soni"), **_QTY, default=Decimal("1"),
@@ -156,7 +152,7 @@ class Product(BaseModel):
 
     PRICE_FIELDS = (
         "cost_price", "wholesale_price", "retail_price",
-        "min_price", "commission_percent",
+        "commission_percent",
         "order_commission_rate", "delivery_commission_rate",
     )
 
@@ -214,7 +210,6 @@ class ProductPrice(BaseModel):
     cost_price = models.DecimalField(_("tannarx"), **_MONEY)
     wholesale_price = models.DecimalField(_("optom narx"), **_MONEY)
     retail_price = models.DecimalField(_("chakana narx"), **_MONEY)
-    min_price = models.DecimalField(_("minimal narx"), **_MONEY)
     effective_from = models.DateTimeField(_("amal qila boshlagan sana"))
     reason = models.CharField(_("sababi"), max_length=255, blank=True)
 
@@ -243,7 +238,6 @@ class BranchPrice(BaseModel):
     )
     wholesale_price = models.DecimalField(_("optom narx"), **_MONEY)
     retail_price = models.DecimalField(_("chakana narx"), **_MONEY)
-    min_price = models.DecimalField(_("minimal narx"), **_MONEY)
 
     class Meta:
         verbose_name = _("filial narxi")

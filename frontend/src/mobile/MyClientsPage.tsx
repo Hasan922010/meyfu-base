@@ -26,6 +26,7 @@ const ADVANCE_ROLES = new Set(['WAREHOUSE', 'MANAGER', 'SUPER_ADMIN', 'ACCOUNTAN
 export function MyClientsPage(): ReactElement {
   const qc = useQueryClient();
   const [search, setSearch] = useState<string>('');
+  const [onlyAdvance, setOnlyAdvance] = useState<boolean>(false);
   const [selected, setSelected] = useState<Client | null>(null);
   const [advanceClient, setAdvanceClient] = useState<Client | null>(null);
   const [advAmount, setAdvAmount] = useState<string>('');
@@ -170,6 +171,9 @@ export function MyClientsPage(): ReactElement {
   });
 
   const rows = query.data?.results ?? [];
+  const visibleRows = onlyAdvance
+    ? rows.filter((c) => Number(c.advance_balance || 0) > 0)
+    : rows;
   const summaryClientRows = debouncedSearch.length > 0 ? (advanceSummaryQuery.data?.results ?? rows) : rows;
   const totalMyClientsDebt = myDebtsSummary.data?.results
     ? myDebtsSummary.data.results.reduce((s, d) => s + Number(d.remaining || 0), 0)
@@ -205,15 +209,29 @@ export function MyClientsPage(): ReactElement {
           </div>
           <div className="text-lg font-extrabold text-danger">{money(totalMyClientsDebt)}</div>
         </div>
-        <div className="flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
+        <button
+          type="button"
+          aria-pressed={onlyAdvance}
+          onClick={() => setOnlyAdvance((v) => !v)}
+          className={`flex w-full items-center justify-between rounded-lg border-t border-gray-100 pt-2.5 text-left transition dark:border-gray-800 ${
+            onlyAdvance
+              ? 'bg-emerald-50/80 px-2.5 pb-2 ring-1 ring-emerald-500/40 dark:bg-emerald-950/30'
+              : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'
+          }`}
+        >
           <div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">Jami mijoz haqdorligi (avans)</div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">{advanceClientsCount} ta haqdor mijoz</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              Jami mijoz haqdorligi (avans)
+            </div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {advanceClientsCount} ta haqdor mijoz
+              {onlyAdvance ? ' · Faqat haqdorlar (barchasi uchun bosing)' : ' · Ko‘rish uchun bosing'}
+            </div>
           </div>
           <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
             {money(totalClientsAdvance)}
           </div>
-        </div>
+        </button>
       </div>
       <input
         className="field"
@@ -226,11 +244,11 @@ export function MyClientsPage(): ReactElement {
       <DataState
         isLoading={query.isLoading}
         isError={query.isError}
-        isEmpty={!query.isLoading && rows.length === 0}
-        emptyText="Marshrutingizda mijoz yo‘q"
+        isEmpty={!query.isLoading && visibleRows.length === 0}
+        emptyText={onlyAdvance ? 'Haqdor (avansli) mijoz yo‘q' : 'Marshrutingizda mijoz yo‘q'}
       >
         <ul className="space-y-2">
-          {rows.map((c) => (
+          {visibleRows.map((c) => (
             <li
               key={c.id}
               className="space-y-2 rounded-xl bg-white p-3 shadow-sm dark:bg-gray-900"

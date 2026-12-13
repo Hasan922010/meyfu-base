@@ -57,8 +57,6 @@ COLUMNS: dict[str, str] = {
     "optom narx": "wholesale_price",
     "retail_price": "retail_price",
     "chakana narx": "retail_price",
-    "min_price": "min_price",
-    "minimal narx": "min_price",
     "track_variance": "track_variance",
     "farqni kuzatish": "track_variance",
     "kamomad kuzatish": "track_variance",
@@ -113,7 +111,7 @@ TEMPLATE_HEADER = [
     "faol",
 ]
 
-PRICE_COLUMNS = ("cost_price", "wholesale_price", "retail_price", "min_price")
+PRICE_COLUMNS = ("cost_price", "wholesale_price", "retail_price")
 PROTECTED_PRICE_COLUMNS = (
     *PRICE_COLUMNS,
     "order_commission_rate",
@@ -318,9 +316,9 @@ def _apply_row(
         elif product is not None:
             fields["bonus_product"] = None
 
-    # Tannarx kiritilib, eski optom/chakana/minimal narx berilmagan bo'lsa — moslashtiramiz
+    # Tannarx kiritilib, eski optom/chakana narx berilmagan bo'lsa — moslashtiramiz
     if "cost_price" in fields:
-        for pfield in ("wholesale_price", "retail_price", "min_price"):
+        for pfield in ("wholesale_price", "retail_price"):
             if pfield not in fields and (
                 product is None or getattr(product, pfield) == _ZERO
             ):
@@ -344,9 +342,6 @@ def _apply_row(
                    if key not in fields]
         if missing:
             return "ERROR", [f"Yangi mahsulot uchun {', '.join(missing)} kerak."], None, None
-        errors = _min_price_errors(fields, None)
-        if errors:
-            return "ERROR", errors, None, None
         fields.pop("is_deleted")
         created = Product.objects.create(sku=data["sku"], created_by=user, **fields)
         if deferred_bonus_sku:
@@ -360,10 +355,6 @@ def _apply_row(
 
     if not changed and not deferred_bonus_sku:
         return "SKIP", [], None, None
-
-    errors = _min_price_errors(fields, product)
-    if errors:
-        return "ERROR", errors, None, None
 
     price_changed = [k for k in PRICE_COLUMNS if k in changed]
     before = {k: str(getattr(product, k)) for k in protected_changed}
@@ -386,14 +377,6 @@ def _apply_row(
         "sku": product.sku, "before": before,
         "after": {k: str(getattr(product, k)) for k in protected_changed},
     }, deferred_bonus
-
-
-def _min_price_errors(fields: dict[str, Any], product: Product | None) -> list[str]:
-    retail = fields.get("retail_price", getattr(product, "retail_price", None))
-    minimum = fields.get("min_price", getattr(product, "min_price", None))
-    if retail is not None and minimum is not None and retail > _ZERO and minimum > retail:
-        return ["Minimal narx chakana narxdan katta bo'lmasin."]
-    return []
 
 
 def import_products(file: IO[bytes], *, user, dry_run: bool) -> ImportReport:

@@ -30,7 +30,7 @@ def test_stock_sheet_lists_all_active_products(manager_api, stocked):
     wh = stocked["warehouse"]
     extra = Product.objects.create(
         name="Sovun", sku="SOAP-1", category=stocked["category"], unit=stocked["unit"],
-        cost_price="1000", wholesale_price="1200", retail_price="1500", min_price="1100",
+        cost_price="1000", wholesale_price="1200", retail_price="1500",
     )
 
     rows = _sheet(manager_api, f"/api/v1/stock/opening-sheet/?warehouse={wh.id}")

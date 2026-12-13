@@ -122,7 +122,6 @@ def test_product_xlsx_export_reuses_filters_and_sorts_by_category_then_name(mana
         cost_price="10000",
         wholesale_price="12000",
         retail_price="15000",
-        min_price="11000",
     )
     Product.objects.create(
         name="Anor",
@@ -133,7 +132,6 @@ def test_product_xlsx_export_reuses_filters_and_sorts_by_category_then_name(mana
         cost_price="10000",
         wholesale_price="12000",
         retail_price="15000",
-        min_price="11000",
     )
 
     response = manager_api.get("/api/v1/products/export/")

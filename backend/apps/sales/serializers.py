@@ -25,11 +25,11 @@ class SaleItemSerializer(serializers.ModelSerializer):
         model = SaleItem
         fields = (
             "id", "product", "product_name", "product_sku", "quantity", "price",
-            "cost_price", "discount_percent", "amount", "profit", "below_min_price",
+            "cost_price", "discount_percent", "amount", "profit",
             "is_bonus",
         )
         read_only_fields = (
-            "id", "cost_price", "amount", "profit", "below_min_price",
+            "id", "cost_price", "amount", "profit",
             "product_name", "product_sku",
         )
 

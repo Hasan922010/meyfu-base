@@ -1,7 +1,6 @@
 """Sotuv — service layer (CLAUDE.md 5, 7, 4.4).
 
 Biznes qoidalari:
-  7.1  narx < min_price → rad (yoki can_sell_below_price bo'lsa flag)
   7.2  VanStock yetarliligi
   7.3  qarz limiti (online — rad/override; offline — flag bilan qabul)
   7.4  bloklangan mijoz → faqat naqd
@@ -198,8 +197,6 @@ def create_sale(
     )
     if late:
         flags.append("DAY_CLOSED")
-    profile = getattr(distributor, "distributor_profile", None)
-    can_below = bool(profile and profile.can_sell_below_price)
 
     # Marshrut egaligini tekshirish — tarqatuvchi faqat o'z marshrutidagi
     # mijozga sotadi (marshrutsiz mijoz — ruxsat, aniqlab bo'lmaydi).
@@ -222,45 +219,6 @@ def create_sale(
         flags.append("CLIENT_BLOCKED")
 
     # --- qatorlarni tayyorlash ---
-    # Filial narxi bo'lsa — minimal narx filialniki (v5: A7)
-    from apps.catalog.pricing import branch_price_map, price_for
-    from apps.core.branch import staff_branch
-
-    branch = staff_branch(distributor)
-    price_map = branch_price_map(branch, [ln.product.pk for ln in lines])
-    prepared: list[tuple[SaleLine, Decimal, bool]] = []
-    min_total = _ZERO
-    for line in lines:
-        product = line.product
-        min_price = price_for(product, branch, price_map).min_price
-        if not line.is_bonus:
-            min_total += min_price * line.quantity
-        # chegirma bilan min narxni aylanib o'tmaslik uchun — sof birlik narxi
-        below_min = (not line.is_bonus) and _net_unit_price(line) < min_price and min_price > _ZERO
-        if below_min:
-            if strict and not can_below:
-                raise BusinessError(
-                    message=(
-                        f"«{product.name}» narxi {line.price} — minimal narx "
-                        f"{min_price} dan past."
-                    ),
-                    code="PRICE_BELOW_MINIMUM",
-                    details={"product_id": str(product.id),
-                             "min_price": str(min_price)},
-                )
-            flags.append("PRICE_BELOW_MINIMUM")
-        prepared.append((line, product.cost_price, below_min))
-
-    # Umumiy (sotuv darajasidagi) chegirma ham min narx qoidasini aylanib o'tmasin
-    net_total = sum((ln.quantity * _net_unit_price(ln) for ln in lines), _ZERO)
-    if discount_amount > _ZERO and net_total - discount_amount < min_total:
-        if strict and not can_below:
-            raise BusinessError(
-                message="Chegirma bilan sotuv summasi minimal narxlardan past.",
-                code="PRICE_BELOW_MINIMUM",
-                details={"min_total": str(min_total)},
-            )
-        flags.append("PRICE_BELOW_MINIMUM")
 
     # 7.2 — VanStock yetarliligi (select_for_update); bir mahsulot bir necha
     # qatorda bo'lsa — jami miqdor bo'yicha (audit BE-115)
@@ -318,11 +276,11 @@ def create_sale(
     sale.save()
 
     items: list[SaleItem] = []
-    for (line, cost, below_min) in prepared:
+    for line in lines:
         item = SaleItem(
             sale=sale, product=line.product, quantity=line.quantity,
-            price=line.price, cost_price=cost,
-            discount_percent=line.discount_percent, below_min_price=below_min,
+            price=line.price, cost_price=Decimal(str(line.product.cost_price or _ZERO)),
+            discount_percent=line.discount_percent,
             is_bonus=line.is_bonus,
             created_by=distributor,
         )

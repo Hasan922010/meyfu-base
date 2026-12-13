@@ -134,7 +134,6 @@ def test_branch_manager_cannot_set_branch_price(make_staff, api_client):
             "product": str(product.id),
             "wholesale_price": 13000,
             "retail_price": 16000,
-            "min_price": 11000,
         },
         format="json",
     )

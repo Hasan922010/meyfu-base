@@ -11,7 +11,6 @@ def test_manager_can_create_product(manager_api, catalog):
         "category": str(catalog["category"].id),
         "unit": str(catalog["unit"].id),
         "retail_price": "15000",
-        "min_price": "12000",
     }
     resp = manager_api.post("/api/v1/products/", payload, format="json")
     assert resp.status_code == 201, resp.data
@@ -45,11 +44,11 @@ def test_manager_cannot_change_price_fields(manager_api, catalog):
 def test_admin_can_change_price_fields(admin_api, catalog):
     pid = catalog["product"].id
     resp = admin_api.patch(
-        f"/api/v1/products/{pid}/", {"min_price": "26000"}, format="json"
+        f"/api/v1/products/{pid}/", {"wholesale_price": "26000"}, format="json"
     )
     assert resp.status_code == 200
     catalog["product"].refresh_from_db()
-    assert str(catalog["product"].min_price) == "26000.00"
+    assert str(catalog["product"].wholesale_price) == "26000.00"
 
 
 @pytest.mark.django_db
@@ -72,35 +71,6 @@ def test_catalog_sync_delta(manager_api, catalog):
     delta = manager_api.get("/api/v1/sync/catalog/", {"since": since})
     assert delta.status_code == 200, delta.data
     assert delta.data["data"]["count"] == 0
-
-
-@pytest.mark.django_db
-def test_create_rejects_min_price_above_retail(manager_api, catalog):
-    payload = {
-        "name": "Meyfu 300",
-        "sku": "MEY-300",
-        "category": str(catalog["category"].id),
-        "unit": str(catalog["unit"].id),
-        "retail_price": "5000",
-        "min_price": "51000",
-    }
-    resp = manager_api.post("/api/v1/products/", payload, format="json")
-    assert resp.status_code == 400
-    assert "min_price" in str(resp.data)
-    assert not Product.objects.filter(sku="MEY-300").exists()
-
-
-@pytest.mark.django_db
-def test_patch_checks_min_price_against_stored_retail(admin_api, catalog):
-    product = catalog["product"]
-    product.refresh_from_db()
-    too_high = str(product.retail_price + 1)
-    resp = admin_api.patch(
-        f"/api/v1/products/{product.id}/", {"min_price": too_high}, format="json"
-    )
-    assert resp.status_code == 400
-    product.refresh_from_db()
-    assert product.min_price <= product.retail_price
 
 
 @pytest.mark.django_db
@@ -155,7 +125,6 @@ def test_product_export_permissions_formula_escape_and_branch_scope(
         cost_price=Decimal("10000"),
         wholesale_price=Decimal("15000"),
         retail_price=Decimal("18000"),
-        min_price=Decimal("12000"),
     )
     apply_movement(
         warehouse=branch_a,
@@ -174,7 +143,6 @@ def test_product_export_permissions_formula_escape_and_branch_scope(
         product=formula_prod,
         wholesale_price=Decimal("17500"),
         retail_price=Decimal("20000"),
-        min_price=Decimal("14000"),
     )
 
     # Tarqatuvchi eksport qila olmaydi

@@ -20,7 +20,7 @@ class DistributorProfileSerializer(serializers.ModelSerializer):
         fields = (
             "vehicle_number", "base_salary", "commission_percent",
             "order_commission_percent", "delivery_commission_percent",
-            "monthly_plan", "debt_limit", "can_sell_below_price",
+            "monthly_plan", "debt_limit",
             "daily_expense_limit", "expenses_covered_by",
         )
 

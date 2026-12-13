@@ -244,7 +244,7 @@ def test_branch_price_overrides_catalog_for_branch_staff(world, catalog, admin_a
     product = catalog["product"]
     resp = admin_api.post("/api/v1/branch-prices/", {
         "branch": str(world["a"]["branch"].pk), "product": str(product.pk),
-        "wholesale_price": "26000", "retail_price": "30000", "min_price": "25500",
+        "wholesale_price": "26000", "retail_price": "30000",
     }, format="json")
     assert resp.status_code == 201, resp.data
 
@@ -257,7 +257,7 @@ def test_branch_price_overrides_catalog_for_branch_staff(world, catalog, admin_a
     assert row_b["wholesale_price"] == "25000.00"
 
 
-def test_branch_min_price_applies_to_branch_distributor(world, catalog):
+def test_branch_price_applies_to_branch_distributor(world, catalog):
     from apps.catalog.models import BranchPrice
     from apps.catalog.pricing import price_for
     from apps.core.branch import staff_branch
@@ -265,12 +265,11 @@ def test_branch_min_price_applies_to_branch_distributor(world, catalog):
     BranchPrice.objects.create(
         branch=world["a"]["branch"], product=catalog["product"],
         wholesale_price=Decimal("26000"), retail_price=Decimal("30000"),
-        min_price=Decimal("25500"),
     )
 
     branch = staff_branch(world["a"]["distributor"])
-    assert price_for(catalog["product"], branch).min_price == Decimal("25500")
-    assert price_for(catalog["product"], None).min_price == Decimal("24000")
+    assert price_for(catalog["product"], branch).wholesale_price == Decimal("26000")
+    assert price_for(catalog["product"], None).wholesale_price == Decimal("25000")
 
 
 def test_branch_manager_cannot_set_branch_price(world, catalog):
@@ -278,7 +277,7 @@ def test_branch_manager_cannot_set_branch_price(world, catalog):
 
     resp = api.post("/api/v1/branch-prices/", {
         "branch": str(world["a"]["branch"].pk), "product": str(catalog["product"].pk),
-        "wholesale_price": "1", "retail_price": "1", "min_price": "1",
+        "wholesale_price": "1", "retail_price": "1",
     }, format="json")
 
     assert resp.status_code == 403

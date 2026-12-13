@@ -32,7 +32,7 @@ def test_product_create_with_initial_stock(manager_api, catalog, warehouse):
         "name": "Yangi kukun 5kg", "sku": "PWD-5KG",
         "category": str(catalog["category"].id), "unit": str(catalog["unit"].id),
         "cost_price": "30000", "wholesale_price": "35000",
-        "retail_price": "39000", "min_price": "33000",
+        "retail_price": "39000",
         "initial_stock_warehouse": str(wh.id), "initial_stock_quantity": "50",
     }
     resp = manager_api.post("/api/v1/products/", payload, format="json")
@@ -55,7 +55,7 @@ def test_product_create_without_initial_stock_has_no_movement(manager_api, catal
         "name": "Boshqa mahsulot", "sku": "SKU-XYZ",
         "category": str(catalog["category"].id), "unit": str(catalog["unit"].id),
         "cost_price": "1000", "wholesale_price": "1200",
-        "retail_price": "1500", "min_price": "1100",
+        "retail_price": "1500",
     }
     resp = manager_api.post("/api/v1/products/", payload, format="json")
     assert resp.status_code == 201, resp.data

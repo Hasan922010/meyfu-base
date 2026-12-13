@@ -48,7 +48,6 @@ export interface Product {
   cost_price: string;
   wholesale_price: string;
   retail_price: string;
-  min_price: string;
   pack_quantity: string;
   package_type: string;
   order_commission_rate: string;
@@ -81,7 +80,6 @@ export interface ProductInput {
   cost_price?: string;
   wholesale_price?: string;
   retail_price?: string;
-  min_price?: string;
   pack_quantity?: string;
   package_type?: string;
   order_commission_rate?: string;

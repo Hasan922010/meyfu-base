@@ -178,7 +178,6 @@ describe('pullReferenceData — zakaz oluvchi', () => {
       unit: 'dona',
       retail_price: '1000',
       wholesale_price: '900',
-      min_price: '800',
       is_active: true,
       image_thumb: null,
     });
@@ -195,7 +194,6 @@ describe('pullReferenceData — zakaz oluvchi', () => {
             unit_name: 'dona',
             retail_price: '10000',
             wholesale_price: '9000',
-            min_price: '8000',
             cost_price: '7000',
             pack_quantity: '1',
             package_type: '',
@@ -221,7 +219,6 @@ describe('pullReferenceData — zakaz oluvchi', () => {
             unit_name: 'dona',
             retail_price: '20000',
             wholesale_price: '18000',
-            min_price: '16000',
             cost_price: '14000',
             pack_quantity: '1',
             package_type: '',

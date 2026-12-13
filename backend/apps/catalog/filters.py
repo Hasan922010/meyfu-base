@@ -5,7 +5,6 @@ from .models import Product
 
 
 class ProductFilter(filters.FilterSet):
-    min_price_gte = filters.NumberFilter(field_name="min_price", lookup_expr="gte")
     price_lte = filters.NumberFilter(field_name="retail_price", lookup_expr="lte")
     retail_price_min = filters.NumberFilter(field_name="retail_price", lookup_expr="gte")
     retail_price_max = filters.NumberFilter(field_name="retail_price", lookup_expr="lte")

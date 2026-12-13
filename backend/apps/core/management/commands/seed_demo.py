@@ -95,25 +95,21 @@ class Command(BaseCommand):
         brand, _ = Brand.objects.get_or_create(name="Global Chem")
 
         products_spec = [
-            ("Bio kukun 3kg", "BIO-3KG", cat_kukun, "22000", "26000", "30000",
-             "25000"),
-            ("Bio kukun 6kg", "BIO-6KG", cat_kukun, "40000", "47000", "54000",
-             "45000"),
-            ("Yuvish geli 1L", "GEL-1L", cat_gel, "18000", "22000", "26000",
-             "21000"),
-            ("Kir sovuni 200g", "SOAP-200", cat_sovun, "3000", "4000", "5000",
-             "3800"),
+            ("Bio kukun 3kg", "BIO-3KG", cat_kukun, "22000", "26000", "30000"),
+            ("Bio kukun 6kg", "BIO-6KG", cat_kukun, "40000", "47000", "54000"),
+            ("Yuvish geli 1L", "GEL-1L", cat_gel, "18000", "22000", "26000"),
+            ("Kir sovuni 200g", "SOAP-200", cat_sovun, "3000", "4000", "5000"),
             ("Idish yuvish geli 500ml", "DISH-500", cat_gel, "12000", "15000",
-             "18000", "14000"),
+             "18000"),
         ]
         products = []
-        for name, sku, cat, cost, ws, rt, mn in products_spec:
+        for name, sku, cat, cost, ws, rt in products_spec:
             p, _ = Product.objects.get_or_create(
                 sku=sku,
                 defaults={
                     "name": name, "category": cat, "brand": brand,
                     "unit": unit_dona, "cost_price": cost,
-                    "wholesale_price": ws, "retail_price": rt, "min_price": mn,
+                    "wholesale_price": ws, "retail_price": rt,
                     "min_stock_alert": "20",
                 },
             )

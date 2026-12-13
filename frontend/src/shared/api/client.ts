@@ -158,7 +158,6 @@ const FIELD_LABELS: Record<string, string> = {
   cost_price: 'Tannarx',
   wholesale_price: 'Optom narx',
   retail_price: 'Chakana narx',
-  min_price: 'Minimal narx',
   pack_quantity: 'Qadoq soni',
   min_stock_alert: 'Kam qoldiq',
   commission_percent: 'Komissiya foizi',

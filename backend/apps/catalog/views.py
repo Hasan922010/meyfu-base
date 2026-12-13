@@ -126,7 +126,7 @@ class ProductViewSet(BaseModelViewSet):
     # Admin jadvalidagi har bir ustun (UI: shared/table)
     ordering_fields = (
         "name", "sku", "category__name", "warehouse__name",
-        "cost_price", "retail_price", "wholesale_price", "min_price",
+        "cost_price", "retail_price", "wholesale_price",
         "is_active", "created_at", "available_stock", "updated_at",
     )
 
@@ -238,7 +238,6 @@ class ProductViewSet(BaseModelViewSet):
             cost_price=product.cost_price,
             wholesale_price=product.wholesale_price,
             retail_price=product.retail_price,
-            min_price=product.min_price,
             effective_from=timezone.now(),
             reason="Qo'lda o'zgartirildi",
             created_by=self.request.user,

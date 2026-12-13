@@ -13,7 +13,7 @@ from .models import (
 class SaleItemInline(admin.TabularInline):
     model = SaleItem
     extra = 0
-    readonly_fields = ("cost_price", "amount", "profit", "below_min_price")
+    readonly_fields = ("cost_price", "amount", "profit")
     autocomplete_fields = ("product",)
 
 

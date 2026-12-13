@@ -10,7 +10,6 @@ export interface BranchPrice {
   product_sku: string;
   wholesale_price: string;
   retail_price: string;
-  min_price: string;
   base_wholesale_price: string;
   updated_at: string;
 }
@@ -20,7 +19,6 @@ export interface BranchPriceInput {
   product: string;
   wholesale_price: string;
   retail_price: string;
-  min_price: string;
 }
 
 export const branchPricesApi = {

@@ -49,7 +49,6 @@ def base_data(db, distributor_user):
         unit=unit,
         cost_price=Decimal("4000"),
         wholesale_price=Decimal("6000"),
-        min_price=Decimal("5000"),
     )
 
     p_main = Product.objects.create(
@@ -59,7 +58,6 @@ def base_data(db, distributor_user):
         unit=unit,
         cost_price=Decimal("18000"),
         wholesale_price=Decimal("25000"),
-        min_price=Decimal("22000"),
         has_bonus=True,
         bonus_trigger_qty=Decimal("10"),
         bonus_reward_qty=Decimal("1"),
@@ -119,7 +117,7 @@ def test_sale_with_bonus_line_deducts_van_stock_and_records_correctly(base_data)
     assert res.created is True
     sale = res.sale
     assert sale.total_amount == Decimal("250000.00")  # 10 * 25000, bonus 0 so'm
-    assert sale.flagged is False  # 0 so'mlik bonus min_price qoidasini buzmaydi
+    assert sale.flagged is False  # 0 so'mlik bonus muammosiz saqlanadi
 
     # VanStock tekshiruvi: ikkala tovar ham mashinadan ayirilishi shart!
     vs_main = VanStock.objects.get(distributor=distributor, product=p_main)

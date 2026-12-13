@@ -88,7 +88,7 @@ def catalog(db):
     product = Product.objects.create(
         name="Test kukun 3kg", sku="PWD-3KG", category=category, brand=brand,
         unit=unit, cost_price="20000", wholesale_price="25000",
-        retail_price="28000", min_price="24000",
+        retail_price="28000",
     )
     return {
         "category": category, "brand": brand, "unit": unit, "product": product,

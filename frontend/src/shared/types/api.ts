@@ -31,7 +31,6 @@ export interface DistributorProfile {
   delivery_commission_percent: string;
   monthly_plan: string;
   debt_limit: string;
-  can_sell_below_price: boolean;
   daily_expense_limit: string;
   expenses_covered_by: 'COMPANY' | 'SALARY';
 }

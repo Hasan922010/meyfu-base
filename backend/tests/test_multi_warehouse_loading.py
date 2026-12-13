@@ -30,7 +30,6 @@ def test_build_loading_from_multiple_warehouses_auto_splits_and_confirms(
         cost_price="10000",
         wholesale_price="14000",
         retail_price="16000",
-        min_price="12000",
     )
 
     # p1 faqat wh1 da (5 dona), p2 wh1 da 2 dona va wh2 da 4 dona

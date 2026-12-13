@@ -30,7 +30,6 @@ def test_price_variance_report_calculation():
         cost_price=Decimal("10000"),
         wholesale_price=Decimal("0"),
         retail_price=Decimal("0"),
-        min_price=Decimal("0"),
         track_variance=True,
     )
 

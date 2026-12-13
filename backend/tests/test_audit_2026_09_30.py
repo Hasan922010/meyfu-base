@@ -72,27 +72,15 @@ def test_discount_percent_over_100_rejected(auth_api, van_stocked):
 
 
 @pytest.mark.django_db
-def test_discount_below_min_price_rejected_online(auth_api, van_stocked):
-    # min_price=24000; 27000 × (1 − 50%) = 13500 < 24000
+def test_discount_without_min_price_accepted_online(auth_api, van_stocked):
+    # Minimal narx cheklovi yo'q — 50% chegirma ham qabul qilinadi
     resp = auth_api.post("/api/v1/sales/", {
         "client": str(van_stocked["client"].id), "payment_type": "NAQD",
         "items": [{"product": str(van_stocked["product"].id), "quantity": "1",
                    "price": "27000", "discount_percent": "50"}],
     }, format="json")
-    assert resp.status_code == 409
-    assert resp.data["error"]["code"] == "PRICE_BELOW_MINIMUM"
-
-
-@pytest.mark.django_db
-def test_sale_level_discount_below_min_rejected(auth_api, van_stocked):
-    resp = auth_api.post("/api/v1/sales/", {
-        "client": str(van_stocked["client"].id), "payment_type": "NAQD",
-        "items": [{"product": str(van_stocked["product"].id), "quantity": "2",
-                   "price": "27000"}],
-        "discount_amount": "50000",
-    }, format="json")
-    assert resp.status_code == 409
-    assert resp.data["error"]["code"] == "PRICE_BELOW_MINIMUM"
+    assert resp.status_code == 201
+    assert resp.data["data"]["total_amount"] == "13500.00"
 
 
 @pytest.mark.django_db

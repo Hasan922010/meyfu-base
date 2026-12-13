@@ -187,4 +187,47 @@ describe('MyClientsPage — omborchi uchun ortiqcha to‘lov (avans)', () => {
     });
     expect(await screen.findByText("To'lov saqlandi")).toBeInTheDocument();
   });
+
+  it('jami haqdorlik ustiga bosilganda faqat haqdor mijozlarni filterlaydi', async () => {
+    clientsApi.list.mockResolvedValueOnce({
+      results: [
+        {
+          id: 'cl-1',
+          name: 'Baraka Market',
+          owner_name: 'Anvar',
+          phone: '+998901112233',
+          address: 'Chilonzor',
+          current_debt: '0.00',
+          advance_balance: '50000.00',
+          is_blocked: false,
+        },
+        {
+          id: 'cl-2',
+          name: 'Qarzdor Do‘kon',
+          owner_name: 'Bobur',
+          phone: '+998902223344',
+          address: 'Yunusobod',
+          current_debt: '90000.00',
+          advance_balance: '0.00',
+          is_blocked: false,
+        },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText('Baraka Market')).toBeInTheDocument();
+    expect(screen.getByText('Qarzdor Do‘kon')).toBeInTheDocument();
+
+    const advanceBtn = screen.getByRole('button', { name: /Jami mijoz haqdorligi \(avans\)/i });
+    expect(advanceBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(advanceBtn);
+
+    expect(advanceBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Baraka Market')).toBeInTheDocument();
+    expect(screen.queryByText('Qarzdor Do‘kon')).not.toBeInTheDocument();
+
+    fireEvent.click(advanceBtn);
+    expect(advanceBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Qarzdor Do‘kon')).toBeInTheDocument();
+  });
 });

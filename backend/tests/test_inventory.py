@@ -31,7 +31,7 @@ def second_product(catalog):
     return Product.objects.create(
         name="Test gel 1L", sku="GEL-1L", category=catalog["category"],
         unit=catalog["unit"], cost_price="15000", wholesale_price="18000",
-        retail_price="20000", min_price="17000",
+        retail_price="20000",
     )
 
 

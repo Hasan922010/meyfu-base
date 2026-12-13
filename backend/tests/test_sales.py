@@ -101,28 +101,15 @@ def test_mixed_sale_splits_cash_and_debt(auth_api, van_stocked):
 
 
 @pytest.mark.django_db
-def test_price_below_min_rejected(auth_api, van_stocked):
-    client, product = van_stocked["client"], van_stocked["product"]
-    # product.min_price = 24000
-    resp = auth_api.post(
-        "/api/v1/sales/", _sale_body(client, product, price="20000"), format="json"
-    )
-    assert resp.status_code == 409
-    assert resp.data["error"]["code"] == "PRICE_BELOW_MINIMUM"
-    assert not Sale.objects.exists()
-
-
-@pytest.mark.django_db
-def test_price_below_min_allowed_with_permission(auth_api, van_stocked, distributor):
-    distributor.distributor_profile.can_sell_below_price = True
-    distributor.distributor_profile.save()
+def test_sale_allows_any_nonnegative_price_without_min_price(auth_api, van_stocked):
+    """Minimal narx tekshiruvi olib tashlangan — har qanday manfiy bo'lmagan narx qabul qilinadi."""
     client, product = van_stocked["client"], van_stocked["product"]
     resp = auth_api.post(
-        "/api/v1/sales/", _sale_body(client, product, price="20000"), format="json"
+        "/api/v1/sales/", _sale_body(client, product, price="1000"), format="json"
     )
-    assert resp.status_code == 201
-    assert resp.data["data"]["status"] == "FLAGGED"
-    assert "PRICE_BELOW_MINIMUM" in resp.data["data"]["flag_reason"]
+    assert resp.status_code == 201, resp.data
+    assert resp.data["data"]["status"] == "COMPLETED"
+    assert resp.data["data"]["flagged"] is False
 
 
 @pytest.mark.django_db

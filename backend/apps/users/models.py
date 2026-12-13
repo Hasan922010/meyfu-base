@@ -227,9 +227,6 @@ class DistributorProfile(models.Model):
         _("qarz limiti"), max_digits=14, decimal_places=2, default=0,
         validators=[MinValueValidator(Decimal("0"))],
     )
-    can_sell_below_price = models.BooleanField(
-        _("minimal narxdan past sotishga ruxsat"), default=False
-    )
 
     # [F2] — 7-bosqich (xarajat va hamyon)
     daily_expense_limit = models.DecimalField(
@@ -248,7 +245,7 @@ class DistributorProfile(models.Model):
     # (audit SEC-107). Limitlar (reja, qarz, xarajat) — operatsion, menejerda.
     MONEY_FIELDS = (
         "base_salary", "commission_percent", "order_commission_percent",
-        "delivery_commission_percent", "can_sell_below_price",
+        "delivery_commission_percent",
     )
 
     class Meta:
