@@ -1111,3 +1111,66 @@ def test_approve_and_fulfill_order_allows_low_price_without_min_price(van_stocke
     assert res.sale.total_amount == Decimal("2000.00")
     assert res.sale.flagged is False
 
+
+@pytest.mark.django_db
+def test_give_order_on_debt_ignores_route_check_on_confirmed_loading(
+    van_stocked, routed_clients, manager
+):
+    """Olganlarimda 'Buyurtmani berish' bosilganda marshrut tekshiruvi ishlamaydi."""
+    from rest_framework.test import APIClient
+
+    from apps.orders.constants import OrderStatus
+    from apps.orders.models import Order
+    from apps.orders.services.order import approve_order, build_loading_from_orders
+    from apps.users.models import User
+    from apps.warehouse.constants import MovementType
+    from apps.warehouse.services.loading import confirm_loading, send_loading
+    from apps.warehouse.services.stock import apply_movement
+
+    agent = User.objects.create_user(
+        phone="+998907770097", password="pass12345", full_name="Agent 97",
+        role="ORDER_TAKER",
+    )
+    agent_api = APIClient()
+    agent_api.force_authenticate(user=agent)
+
+    # Mijoz `my_route` da (`distributor`), lekin tasdiqlangan yuklama `other_distributor` ga biriktiriladi
+    client = routed_clients["my_client"]
+    client.assigned_to = agent
+    client.save(update_fields=["assigned_to"])
+    product = _product(van_stocked["product"])
+    wh = van_stocked["warehouse"]
+    apply_movement(
+        warehouse=wh, product=product,
+        quantity=Decimal("10"), movement_type=MovementType.IN_PURCHASE, user=manager,
+    )
+
+    created = agent_api.post(
+        "/api/v1/orders/",
+        {
+            "client": str(client.id),
+            "items": [{"product": str(product.id), "quantity": "2", "price": "25000"}],
+            "payment_intent": "QARZ",
+            "place": True,
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    order = Order.objects.get(pk=created.data["data"]["id"])
+    approve_order(order, user=manager)
+
+    loading = build_loading_from_orders(
+        distributor=routed_clients["other_distributor"],
+        warehouse=wh,
+        orders=[order],
+        user=manager,
+    )
+    send_loading(loading)
+    confirm_loading(loading, user=routed_clients["other_distributor"])
+
+    r_give = agent_api.post(f"/api/v1/orders/{order.id}/give-on-debt/")
+    assert r_give.status_code == 200, r_give.data
+    assert r_give.data["data"]["status"] == OrderStatus.DELIVERED
+    client.refresh_from_db()
+    assert client.current_debt == Decimal("50000.00")
+

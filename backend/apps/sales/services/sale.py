@@ -156,6 +156,7 @@ def create_sale(
     device_time=None,
     strict: bool = True,
     debt_override: bool = False,
+    check_route: bool = True,
     order=None,
 ) -> SaleResult:
     date = date or business_date()
@@ -200,7 +201,7 @@ def create_sale(
 
     # Marshrut egaligini tekshirish — tarqatuvchi faqat o'z marshrutidagi
     # mijozga sotadi (marshrutsiz mijoz — ruxsat, aniqlab bo'lmaydi).
-    if _off_route(distributor, client):
+    if check_route and _off_route(distributor, client):
         if strict:
             raise BusinessError(
                 message=f"«{client.name}» sizning marshrutingizda emas.",

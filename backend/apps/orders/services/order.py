@@ -483,6 +483,7 @@ def fulfill_order(
     client_uuid: str | None = None,
     device_time=None,
     strict: bool = True,
+    check_route: bool = True,
     user=None,
 ):
     """Buyurtmani yetkazadi: `sales.Sale` yaratadi, yetkazilgan miqdorlarni yozadi.
@@ -565,6 +566,7 @@ def fulfill_order(
         client_uuid=client_uuid,
         device_time=device_time,
         strict=strict,
+        check_route=check_route,
         order=order,
     )
 
@@ -713,6 +715,7 @@ def give_order_on_debt(order: Order, *, user=None) -> Order:
                     payment_type=PaymentType.DEBT,
                     due_date=order.desired_date or (business_date() + timedelta(days=14)),
                     note=f"Buyurtma {order.number}",
+                    check_route=False,
                     user=user,
                 )
                 order.refresh_from_db()
