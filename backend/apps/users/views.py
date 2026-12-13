@@ -196,6 +196,21 @@ class PasswordResetConfirmView(APIView):
         return ok({"detail": "Parol yangilandi. Yangi parol bilan kiring."})
 
 
+_SELF_LOCKED_FIELDS = (
+    "is_active",
+    "can_receive_stock",
+    "can_take_orders",
+    "can_make_sales",
+    "can_sell_on_debt",
+    "can_collect_debts",
+    "can_record_expenses",
+    "can_see_warehouse_stock",
+    "can_scan_invoices",
+)
+
+_AUDITED_USER_FIELDS = ("role", "is_active", "warehouse_id", *_SELF_LOCKED_FIELDS[1:])
+
+
 class UserViewSet(BaseModelViewSet):
     """Xodimlar boshqaruvi (CLAUDE.md 2, 5, 6).
 
@@ -237,6 +252,15 @@ class UserViewSet(BaseModelViewSet):
                 {"role": "Filial rahbari faqat tarqatuvchi, zakaz oluvchi, omborchi "
                          "yoki buxgalter qo'sha oladi."}
             )
+        if instance is not None and instance.pk == actor.pk:
+            for field in _SELF_LOCKED_FIELDS:
+                if (
+                    field in serializer.validated_data
+                    and serializer.validated_data[field] != getattr(instance, field)
+                ):
+                    raise PermissionDenied(
+                        "O'z ruxsatlaringiz yoki holatingizni o'zgartira olmaysiz."
+                    )
         return {"warehouse": user_branch(actor)}
 
     def _assert_branch_manageable(self, target) -> None:
@@ -253,14 +277,19 @@ class UserViewSet(BaseModelViewSet):
 
     def perform_update(self, serializer) -> None:
         self._assert_branch_manageable(serializer.instance)
-        before = {
-            "role": serializer.instance.role,
-            "is_active": serializer.instance.is_active,
-        }
+        before = {f: getattr(serializer.instance, f) for f in _AUDITED_USER_FIELDS}
+        password_changed = bool(serializer.validated_data.get("password"))
         user = serializer.save(**self._branch_extra(serializer))
-        after = {"role": user.role, "is_active": user.is_active}
-        if before != after:
-            self._audit("user.update", user, {"before": before, "after": after})
+        after = {f: getattr(user, f) for f in _AUDITED_USER_FIELDS}
+        changed_fields = {
+            f: {"before": str(before[f]), "after": str(after[f])}
+            for f in _AUDITED_USER_FIELDS
+            if before[f] != after[f]
+        }
+        if password_changed:
+            changed_fields["password_changed"] = True
+        if changed_fields:
+            self._audit("user.update", user, changed_fields)
 
     @extend_schema(summary="Xodimni bloklash / blokdan chiqarish", request=None,
                    responses={200: UserSerializer})

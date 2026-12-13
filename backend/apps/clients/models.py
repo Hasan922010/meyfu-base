@@ -112,6 +112,7 @@ class Client(BaseModel):
             models.Index(fields=["route", "name"]),
             models.Index(fields=["assigned_to", "name"]),
             models.Index(fields=["is_blocked"]),
+            models.Index(fields=["branch", "name"]),
         ]
 
     def __str__(self) -> str:
@@ -155,6 +156,7 @@ class ClientVisit(BaseModel):
         indexes = [
             models.Index(fields=["distributor", "-checked_in_at"]),
             models.Index(fields=["client", "-checked_in_at"]),
+            models.Index(fields=["-checked_in_at"]),
         ]
 
     def __str__(self) -> str:
@@ -191,6 +193,9 @@ class ClientAdvance(BaseModel):
         verbose_name = _("mijoz avansi")
         verbose_name_plural = _("mijoz avanslari")
         ordering = ("-date", "-created_at")
+        indexes = [
+            models.Index(fields=["client", "-date"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.client.name}: +{self.amount}"

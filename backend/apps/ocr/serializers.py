@@ -101,6 +101,15 @@ class InvoiceScanSerializer(serializers.ModelSerializer):
         )
 
 
+MAX_OCR_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+def _validate_image_size(value):
+    if getattr(value, "size", 0) > MAX_OCR_IMAGE_BYTES:
+        raise serializers.ValidationError("Rasm hajmi 10 MB dan oshmasin.")
+    return value
+
+
 class InvoiceScanCreateSerializer(serializers.Serializer):
     warehouse = serializers.UUIDField()
     supplier = serializers.UUIDField(required=False, allow_null=True)
@@ -108,7 +117,9 @@ class InvoiceScanCreateSerializer(serializers.Serializer):
         choices=["INVOICE", "RECEIPT"], default="INVOICE"
     )
     images = serializers.ListField(
-        child=serializers.ImageField(), min_length=1, max_length=10
+        child=serializers.ImageField(validators=[_validate_image_size]),
+        min_length=1,
+        max_length=10,
     )
 
 
@@ -123,4 +134,4 @@ class InvoiceScanUpdateSerializer(serializers.Serializer):
 
 
 class ReceiptScanSerializer(serializers.Serializer):
-    image = serializers.ImageField()
+    image = serializers.ImageField(validators=[_validate_image_size])

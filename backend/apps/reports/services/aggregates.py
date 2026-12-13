@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from datetime import date as date_cls
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.core.cache import cache
-from django.db.models import Count, DecimalField, Q, Sum, Value
+from django.db.models import Count, DecimalField, Min, Q, Sum, Value
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from apps.clients.models import ClientVisit
 from apps.core.business_day import business_date
@@ -66,7 +68,12 @@ def _dashboard_compute(day: date_cls, branch=None) -> dict:
         cash=Coalesce(Sum("paid_amount"), Value(_ZERO), output_field=_DEC),
         debt=Coalesce(Sum("debt_amount"), Value(_ZERO), output_field=_DEC),
         count=Count("id"),
+        distributors=Count("distributor", distinct=True),
+        flagged=Count("id", filter=Q(flagged=True)),
     )
+    tz = timezone.get_current_timezone()
+    day_start = timezone.make_aware(datetime.combine(day, datetime.min.time()), tz)
+    day_end = day_start + timedelta(days=1)
     profit = items.aggregate(
         p=Coalesce(Sum("profit"), Value(_ZERO), output_field=_DEC)
     )["p"]
@@ -102,16 +109,19 @@ def _dashboard_compute(day: date_cls, branch=None) -> dict:
             "debt_given": _money(agg["debt"]),
             "debt_collected": _money(collected),
             "sales_count": agg["count"],
-            "active_distributors": sales.values("distributor").distinct().count(),
+            "active_distributors": agg["distributors"],
             "outstanding_debt": _money(
                 in_branch(Debt.objects.exclude(status="PAID"), branch, "client__branch")
                 .aggregate(
                     s=Coalesce(Sum("remaining"), Value(_ZERO), output_field=_DEC)
                 )["s"]
             ),
-            "flagged_sales": sales.filter(flagged=True).count(),
+            "flagged_sales": agg["flagged"],
             "visits": in_branch(
-                ClientVisit.objects.filter(checked_in_at__date=day), branch,
+                ClientVisit.objects.filter(
+                    checked_in_at__gte=day_start, checked_in_at__lt=day_end,
+                ),
+                branch,
                 "distributor__warehouse",
             ).count(),
         },
@@ -197,62 +207,72 @@ def debt_aging(*, branch=None, staff=None) -> dict:
     """Qarzdorlik yoshi (CLAUDE.md 10, 13). Muddat bo'yicha guruhlar."""
     today = business_date()
     active = in_branch(
-        Debt.objects.exclude(status="PAID").select_related("client"), branch,
-        "client__branch",
+        Debt.objects.exclude(status="PAID"), branch, "client__branch",
     )
     if staff is not None:
         from apps.clients.models import staff_clients_q
 
         active = active.filter(staff_clients_q(staff, prefix="client__"))
 
-    buckets = {
-        "current": _ZERO,       # muddati kelmagan / muddat yo'q
-        "d1_30": _ZERO,
-        "d31_60": _ZERO,
-        "d61_90": _ZERO,
-        "d90_plus": _ZERO,
-    }
-    total = _ZERO
-    overdue_total = _ZERO
-    overdue_clients: dict[str, dict] = {}
+    d30 = today - timedelta(days=30)
+    d60 = today - timedelta(days=60)
+    d90 = today - timedelta(days=90)
+    agg = active.aggregate(
+        total=Coalesce(Sum("remaining"), Value(_ZERO), output_field=_DEC),
+        overdue_total=Coalesce(
+            Sum("remaining", filter=Q(due_date__lt=today)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+        current=Coalesce(
+            Sum("remaining", filter=Q(due_date__isnull=True) | Q(due_date__gte=today)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+        d1_30=Coalesce(
+            Sum("remaining", filter=Q(due_date__lt=today, due_date__gte=d30)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+        d31_60=Coalesce(
+            Sum("remaining", filter=Q(due_date__lt=d30, due_date__gte=d60)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+        d61_90=Coalesce(
+            Sum("remaining", filter=Q(due_date__lt=d60, due_date__gte=d90)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+        d90_plus=Coalesce(
+            Sum("remaining", filter=Q(due_date__lt=d90)),
+            Value(_ZERO), output_field=_DEC,
+        ),
+    )
 
-    for debt in active:
-        rem = debt.remaining
-        total += rem
-        if debt.due_date is None or debt.due_date >= today:
-            buckets["current"] += rem
-            continue
-        days = (today - debt.due_date).days
-        overdue_total += rem
-        if days <= 30:
-            buckets["d1_30"] += rem
-        elif days <= 60:
-            buckets["d31_60"] += rem
-        elif days <= 90:
-            buckets["d61_90"] += rem
-        else:
-            buckets["d90_plus"] += rem
-
-        c = overdue_clients.setdefault(str(debt.client_id), {
-            "client_id": str(debt.client_id),
-            "client": debt.client.name, "phone": debt.client.phone,
-            "amount": _ZERO, "max_days": 0,
-        })
-        c["amount"] += rem
-        c["max_days"] = max(c["max_days"], days)
+    overdue_clients = [
+        {
+            "client_id": str(r["client_id"]),
+            "client": r["client__name"],
+            "phone": r["client__phone"],
+            "amount": _money(r["amount"]),
+            "max_days": (today - r["min_due"]).days,
+        }
+        for r in (
+            active.filter(due_date__lt=today)
+            .values("client_id", "client__name", "client__phone")
+            .annotate(amount=Sum("remaining"), min_due=Min("due_date"))
+            .order_by("min_due")
+        )
+    ]
 
     return {
         "as_of": str(today),
-        "total_outstanding": _money(total),
-        "overdue_total": _money(overdue_total),
-        "buckets": {k: _money(v) for k, v in buckets.items()},
-        "overdue_clients": sorted(
-            (
-                {**c, "amount": _money(c["amount"])}
-                for c in overdue_clients.values()
-            ),
-            key=lambda x: x["max_days"], reverse=True,
-        ),
+        "total_outstanding": _money(agg["total"]),
+        "overdue_total": _money(agg["overdue_total"]),
+        "buckets": {
+            "current": _money(agg["current"]),
+            "d1_30": _money(agg["d1_30"]),
+            "d31_60": _money(agg["d31_60"]),
+            "d61_90": _money(agg["d61_90"]),
+            "d90_plus": _money(agg["d90_plus"]),
+        },
+        "overdue_clients": overdue_clients,
     }
 
 

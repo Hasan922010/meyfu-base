@@ -73,6 +73,8 @@ class Order(BaseModel):
             models.Index(fields=["taken_by", "-date"]),
             models.Index(fields=["assigned_to", "-date"]),
             models.Index(fields=["status", "-date"]),
+            models.Index(fields=["client", "-date"]),
+            models.Index(fields=["loading", "status"]),
         ]
 
     def __str__(self) -> str:

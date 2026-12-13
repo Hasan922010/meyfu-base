@@ -67,50 +67,144 @@ def settlement(branch: Warehouse) -> dict:
     }
 
 
-def _row(branch: Warehouse, start: date_cls, end: date_cls) -> dict:
-    sales = Sale.objects.filter(
-        branch=branch, date__gte=start, date__lte=end, status__in=_ACTIVE,
-    )
-    items = SaleItem.objects.filter(sale__in=sales)
-    dist_exp = _sum(DistributorExpense.objects.filter(
-        branch=branch, date__gte=start, date__lte=end, status="APPROVED",
-    ), "amount")
-    company_exp = _sum(CompanyExpense.objects.filter(
-        branch=branch, date__gte=start, date__lte=end,
-    ), "amount")
-    gross = _sum(items, "profit")
-    account = CashAccount.objects.filter(branch=branch).first()
-    agg = sales.aggregate(
-        total=Coalesce(Sum("total_amount"), Value(_ZERO), output_field=_DEC),
-        count=Count("id"),
-        distributors=Count("distributor", distinct=True),
-    )
+def _group_sum(qs, group_field: str, expr) -> dict:
     return {
-        "id": str(branch.pk),
+        row[group_field]: row["s"]
+        for row in qs.values(group_field).annotate(
+            s=Coalesce(Sum(expr), Value(_ZERO), output_field=_DEC)
+        )
+    }
+
+
+def _row(
+    branch: Warehouse,
+    *,
+    sales_map: dict,
+    profit_map: dict,
+    dist_exp_map: dict,
+    comp_exp_map: dict,
+    cash_map: dict,
+    debt_map: dict,
+    from_center_map: dict,
+    to_center_map: dict,
+    cash_to_center_map: dict,
+) -> dict:
+    bid = branch.pk
+    agg = sales_map.get(bid) or {}
+    gross = profit_map.get(bid, _ZERO)
+    dist_exp = dist_exp_map.get(bid, _ZERO)
+    company_exp = comp_exp_map.get(bid, _ZERO)
+    from_center = from_center_map.get(bid, _ZERO)
+    to_center = to_center_map.get(bid, _ZERO)
+    cash_to_center = -cash_to_center_map.get(bid, _ZERO)
+    return {
+        "id": str(bid),
         "name": branch.name,
         "manager_name": branch.manager.full_name if branch.manager else None,
-        "sales_total": _money(agg["total"]),
-        "sales_count": agg["count"],
-        "active_distributors": agg["distributors"],
+        "sales_total": _money(agg.get("total")),
+        "sales_count": agg.get("count", 0),
+        "active_distributors": agg.get("distributors", 0),
         "gross_profit": _money(gross),
         "expenses": _money(dist_exp + company_exp),
         "net_profit": _money(gross - dist_exp - company_exp),
-        "outstanding_debt": _money(_sum(
-            Debt.objects.filter(client__branch=branch).exclude(status="PAID"), "remaining",
-        )),
-        "cash_balance": _money(account.balance if account else _ZERO),
-        "settlement": settlement(branch),
+        "outstanding_debt": _money(debt_map.get(bid)),
+        "cash_balance": _money(cash_map.get(bid)),
+        "settlement": {
+            "goods_from_center": _money(from_center),
+            "goods_to_center": _money(to_center),
+            "cash_to_center": _money(cash_to_center),
+            "balance": _money(from_center - to_center - cash_to_center),
+        },
     }
 
 
 def branch_comparison(start: date_cls, end: date_cls, branch_ids=None) -> dict:
     """Barcha faol filiallar (yoki `branch_ids`) — davr bo'yicha yonma-yon."""
-    branches = Warehouse.objects.filter(is_branch=True, is_active=True).select_related(
+    branches_qs = Warehouse.objects.filter(is_branch=True, is_active=True).select_related(
         "manager"
     ).order_by("name")
     if branch_ids is not None:
-        branches = branches.filter(pk__in=branch_ids)
-    rows = [_row(b, start, end) for b in branches]
+        branches_qs = branches_qs.filter(pk__in=branch_ids)
+    branches = list(branches_qs)
+    if not branches:
+        return {"date_from": str(start), "date_to": str(end), "rows": []}
+
+    bids = [b.pk for b in branches]
+    sales_qs = Sale.objects.filter(
+        branch_id__in=bids, date__gte=start, date__lte=end, status__in=_ACTIVE,
+    )
+    sales_map = {
+        r["branch_id"]: r
+        for r in sales_qs.values("branch_id").annotate(
+            total=Coalesce(Sum("total_amount"), Value(_ZERO), output_field=_DEC),
+            count=Count("id"),
+            distributors=Count("distributor", distinct=True),
+        )
+    }
+    profit_map = _group_sum(
+        SaleItem.objects.filter(
+            sale__branch_id__in=bids, sale__date__gte=start, sale__date__lte=end,
+            sale__status__in=_ACTIVE,
+        ),
+        "sale__branch_id", "profit",
+    )
+    dist_exp_map = _group_sum(
+        DistributorExpense.objects.filter(
+            branch_id__in=bids, date__gte=start, date__lte=end, status="APPROVED",
+        ),
+        "branch_id", "amount",
+    )
+    comp_exp_map = _group_sum(
+        CompanyExpense.objects.filter(branch_id__in=bids, date__gte=start, date__lte=end),
+        "branch_id", "amount",
+    )
+    cash_map = {
+        a.branch_id: a.balance
+        for a in CashAccount.objects.filter(branch_id__in=bids)
+    }
+    debt_map = _group_sum(
+        Debt.objects.filter(client__branch_id__in=bids).exclude(status="PAID"),
+        "client__branch_id", "remaining",
+    )
+
+    goods_expr = ExpressionWrapper(F("received_quantity") * F("cost_price"), output_field=_DEC)
+    received = TransferItem.objects.filter(
+        transfer__status=TransferStatus.RECEIVED, received_quantity__isnull=False,
+    )
+    from_center_map = _group_sum(
+        received.filter(
+            transfer__to_warehouse_id__in=bids, transfer__from_warehouse__is_branch=False,
+        ),
+        "transfer__to_warehouse_id", goods_expr,
+    )
+    to_center_map = _group_sum(
+        received.filter(
+            transfer__from_warehouse_id__in=bids, transfer__to_warehouse__is_branch=False,
+        ),
+        "transfer__from_warehouse_id", goods_expr,
+    )
+    cash_to_center_map = _group_sum(
+        CashTransaction.objects.filter(
+            account__branch_id__in=bids, transaction_type=CashTxType.BRANCH_OUT,
+        ),
+        "account__branch_id", "amount",
+    )
+
+    rows = [
+        _row(
+            b,
+            sales_map=sales_map,
+            profit_map=profit_map,
+            dist_exp_map=dist_exp_map,
+            comp_exp_map=comp_exp_map,
+            cash_map=cash_map,
+            debt_map=debt_map,
+            from_center_map=from_center_map,
+            to_center_map=to_center_map,
+            cash_to_center_map=cash_to_center_map,
+        )
+        for b in branches
+    ]
     rows.sort(key=lambda r: Decimal(r["sales_total"]), reverse=True)
     return {"date_from": str(start), "date_to": str(end), "rows": rows}
 

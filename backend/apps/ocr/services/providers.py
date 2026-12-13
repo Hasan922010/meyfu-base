@@ -70,6 +70,19 @@ def _parse_json(text: str) -> dict[str, Any]:
     return json.loads(match.group(0) if match else text)
 
 
+_MAX_ITEMS = 200
+
+
+def _detect_media_type(img: bytes) -> str:
+    if img.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if img.startswith(b"RIFF") and img[8:12] == b"WEBP":
+        return "image/webp"
+    if img.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return "image/jpeg"
+
+
 def _to_result(data: dict, provider: str) -> OcrResult:
     def _dec(v):
         try:
@@ -77,14 +90,19 @@ def _to_result(data: dict, provider: str) -> OcrResult:
         except Exception:  # noqa: BLE001
             return None
 
+    raw_conf = _dec(data.get("confidence")) or Decimal("0")
+    conf = max(Decimal("0"), min(Decimal("1"), raw_conf))
+    raw_items = data.get("items")
+    items = list(raw_items[:_MAX_ITEMS]) if isinstance(raw_items, list) else []
+
     return OcrResult(
         provider=provider,
         supplier=str(data.get("supplier") or ""),
         invoice_number=str(data.get("invoice_number") or ""),
         date=data.get("date") or None,
         total=_dec(data.get("total")),
-        confidence=_dec(data.get("confidence")) or Decimal("0"),
-        items=list(data.get("items") or []),
+        confidence=conf,
+        items=items,
         ai_response=data,
     )
 
@@ -104,7 +122,7 @@ class ClaudeProvider(BaseOcrProvider):
                 "type": "image",
                 "source": {
                     "type": "base64",
-                    "media_type": "image/jpeg",
+                    "media_type": _detect_media_type(img),
                     "data": base64.standard_b64encode(img).decode(),
                 },
             })

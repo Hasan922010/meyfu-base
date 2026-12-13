@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { lock } from '@/shared/lib/pinLock';
 import type { User } from '@/shared/types/api';
 
 interface AuthState {
@@ -23,7 +24,10 @@ export const useAuthStore = create<AuthState>()(
       setSession: ({ access, refresh, user }) => set({ access, refresh, user }),
       setAccess: (access, refresh) => set(refresh ? { access, refresh } : { access }),
       setUser: (user) => set({ user }),
-      clear: () => set({ access: null, refresh: null, user: null }),
+      clear: () => {
+        lock();
+        set({ access: null, refresh: null, user: null });
+      },
     }),
     { name: 'meyfu-auth' },
   ),

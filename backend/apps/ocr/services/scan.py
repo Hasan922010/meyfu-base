@@ -123,15 +123,22 @@ def _apply_ai(scan: InvoiceScan, ai: dict, *, from_cache: bool = False) -> Invoi
         parse_date(str(ai["date"])) if ai.get("date") else None
     )
     scan.detected_total = _dec(ai.get("total"))
-    scan.confidence = _dec(ai.get("confidence"), _ZERO) or _ZERO
+    raw_conf = _dec(ai.get("confidence"), _ZERO) or _ZERO
+    scan.confidence = max(_ZERO, min(Decimal("1"), raw_conf))
 
     scan.lines.all().delete()
     lines = []
     low_threshold = Decimal("0.75")
-    for i, item in enumerate(ai.get("items") or [], start=1):
+    raw_items = ai.get("items")
+    capped_items = list(raw_items[:200]) if isinstance(raw_items, list) else []
+    for i, item in enumerate(capped_items, start=1):
         raw_name = str(item.get("name") or "")
         qty = _dec(item.get("quantity"))
         price = _dec(item.get("price"))
+        if qty is not None and qty <= _ZERO:
+            qty = None
+        if price is not None and price < _ZERO:
+            price = None
         product, conf, mstatus = match_line(
             raw_name, supplier_id=scan.supplier_id
         )

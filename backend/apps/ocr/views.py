@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from apps.core.branch import ensure_same_branch
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import RolePermission
 from apps.core.response import ok
@@ -98,6 +99,20 @@ class InvoiceScanViewSet(
         warehouse = Warehouse.objects.filter(pk=data["warehouse"]).first()
         if warehouse is None:
             raise BusinessError(message="Ombor topilmadi.", code="WAREHOUSE_NOT_FOUND")
+        ensure_same_branch(
+            request.user, warehouse.pk if warehouse.is_branch else None, "warehouse"
+        )
+        if (
+            getattr(request.user, "role", None) == Role.WAREHOUSE
+            and not request.user.is_superuser
+            and getattr(request.user, "warehouse_id", None)
+            and warehouse.pk != request.user.warehouse_id
+        ):
+            raise BusinessError(
+                message="Faqat o'z omboringiz uchun skan yuklay olasiz.",
+                code="WAREHOUSE_MISMATCH",
+                status_code=403,
+            )
         supplier = None
         if data.get("supplier"):
             supplier = Supplier.objects.filter(pk=data["supplier"]).first()

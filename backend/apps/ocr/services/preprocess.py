@@ -27,6 +27,16 @@ def preprocess_image(image_bytes: bytes) -> bytes:
         if img is None:
             return image_bytes
 
+        h, w = img.shape[:2]
+        longest = max(h, w)
+        if longest > 2048:
+            scale = 2048.0 / longest
+            img = cv2.resize(
+                img,
+                (max(1, int(w * scale)), max(1, int(h * scale))),
+                interpolation=cv2.INTER_AREA,
+            )
+
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         gray = _deskew(gray)
         # kontrast (CLAHE) + denoise

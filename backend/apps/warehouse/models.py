@@ -137,6 +137,13 @@ class Stock(BaseModel):
                 condition=models.Q(quantity__gte=0), name="stock_quantity_non_negative"
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["product", "warehouse"],
+                condition=models.Q(is_deleted=False),
+                name="stock_active_prod_wh_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.product.sku} @ {self.warehouse.name}: {self.quantity}"
@@ -237,6 +244,9 @@ class Purchase(BaseModel):
                 condition=~models.Q(invoice_number=""),
                 name="uniq_purchase_supplier_invoice",
             )
+        ]
+        indexes = [
+            models.Index(fields=["warehouse", "status", "-date"]),
         ]
 
     def __str__(self) -> str:
@@ -368,7 +378,10 @@ class Loading(BaseModel):
         verbose_name = _("yuklama")
         verbose_name_plural = _("yuklamalar")
         ordering = ("-date", "-created_at")
-        indexes = [models.Index(fields=["distributor", "-date"])]
+        indexes = [
+            models.Index(fields=["distributor", "-date"]),
+            models.Index(fields=["warehouse", "status", "-date"]),
+        ]
 
     def __str__(self) -> str:
         return self.number or f"Yuklama {self.pk}"
@@ -531,6 +544,10 @@ class Transfer(BaseModel):
                 condition=~models.Q(from_warehouse=models.F("to_warehouse")),
                 name="transfer_distinct_warehouses",
             ),
+        ]
+        indexes = [
+            models.Index(fields=["from_warehouse", "status", "-date"]),
+            models.Index(fields=["to_warehouse", "status", "-date"]),
         ]
 
     def __str__(self) -> str:

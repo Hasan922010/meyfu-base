@@ -157,3 +157,55 @@ def test_distributor_comparison_query_count_is_bounded(
     assert resp.status_code == 200
     assert len(resp.data["data"]["rows"]) >= 7
 
+
+@pytest.mark.django_db
+def test_branch_comparison_query_count_is_bounded(
+    manager_api, django_assert_max_num_queries
+):
+    from apps.warehouse.models import Warehouse
+
+    for i in range(6):
+        Warehouse.objects.create(name=f"Filial Benchmark {i}", is_branch=True)
+
+    with django_assert_max_num_queries(15):
+        resp = manager_api.get("/api/v1/reports/branches/comparison/")
+    assert resp.status_code == 200
+    assert len(resp.data["data"]["rows"]) >= 6
+
+
+@pytest.mark.django_db
+def test_debt_aging_buckets_and_query_count(
+    manager_api, routed_clients, django_assert_max_num_queries
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.sales.models import Debt
+
+    today = timezone.localdate()
+    c = routed_clients["my_client"]
+    # Barcha muddat chelaklari: current, d1_30, d31_60, d61_90, d90_plus
+    buckets = ((5, "100"), (-10, "200"), (-45, "300"), (-75, "400"), (-120, "500"))
+    for offset, amt in buckets:
+        Debt.objects.create(
+            client=c, amount=Decimal(amt), remaining=Decimal(amt),
+            due_date=today + timedelta(days=offset), status="ACTIVE",
+        )
+
+    with django_assert_max_num_queries(8):
+        resp = manager_api.get("/api/v1/reports/debt-aging/")
+    assert resp.status_code == 200
+    d = resp.data["data"]
+    assert d["total_outstanding"] == "1500.00"
+    assert d["overdue_total"] == "1400.00"
+    assert d["buckets"] == {
+        "current": "100.00",
+        "d1_30": "200.00",
+        "d31_60": "300.00",
+        "d61_90": "400.00",
+        "d90_plus": "500.00",
+    }
+    assert d["overdue_clients"][0]["amount"] == "1400.00"
+    assert d["overdue_clients"][0]["max_days"] >= 119
+

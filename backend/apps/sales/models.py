@@ -95,6 +95,8 @@ class Sale(BranchStampedModel):
             models.Index(fields=["status", "flagged"]),
             # hisobotlar: sana oralig'i + holat bo'yicha (CLAUDE.md 16)
             models.Index(fields=["date", "status"]),
+            models.Index(fields=["branch", "date", "status"]),
+            models.Index(fields=["branch", "-created_at"]),
         ]
 
     def __str__(self) -> str:
@@ -190,6 +192,9 @@ class SaleReturn(BranchStampedModel):
         verbose_name = _("sotuv qaytarishi")
         verbose_name_plural = _("sotuv qaytarishlari")
         ordering = ("-date", "-created_at")
+        indexes = [
+            models.Index(fields=["branch", "-date"]),
+        ]
 
     def __str__(self) -> str:
         return self.number or f"Qaytarish {self.pk}"
@@ -240,7 +245,19 @@ class Debt(BaseModel):
         verbose_name = _("qarz")
         verbose_name_plural = _("qarzlar")
         ordering = ("-created_at",)
-        indexes = [models.Index(fields=["client", "status"])]
+        indexes = [
+            models.Index(fields=["client", "status"]),
+            models.Index(
+                fields=["status", "due_date"],
+                condition=models.Q(remaining__gt=0),
+                name="debt_open_status_due_idx",
+            ),
+            models.Index(
+                fields=["client", "due_date"],
+                condition=models.Q(remaining__gt=0),
+                name="debt_client_open_due_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.client.name}: {self.remaining}"

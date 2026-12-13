@@ -368,13 +368,32 @@
     - `backend/apps/sales/services/sale.py` (`create_sale`) va `backend/apps/orders/services/order.py` (`fulfill_order`, `give_order_on_debt`): `create_sale` ga `check_route: bool = True` qo‘shildi va `fulfill_order` ichida `check_route=False` uzatildi. Natijada ham **Olganlarim -> Buyurtmani berish** (`give_order_on_debt`), ham **Yetkazishim -> fulfill** (online va offline `bulk-sync`) boshqa marshrutdagi haydovchiga yuklangan buyurtmalarda `CLIENT_NOT_ON_ROUTE` bermaydi (buyurtma yaratish va to‘g‘ridan-to‘g‘ri sotuvlarda marshrut tekshiruvi saqlandi).
     - `backend/tests/test_orders.py`: `test_give_order_on_debt_ignores_route_check_on_confirmed_loading` va `test_fulfill_order_ignores_route_check_for_assigned_driver` qo‘shildi (`67 passed` in `test_orders.py`+`test_sales.py`; to‘liq `pytest`: `710` test yig‘ildi va 100% o‘tdi, `ruff` `0` xato).
 
+55. **Marshrut Tekshiruvi Auditi (#1–#6 Bandlar) To‘liq Tuzatildi:**
+    - **Backend (`order.py`, `orders/views.py`, `sale.py`, `debt.py`, `sale_return.py`, `sync.py`, `clients/views.py`):**
+      - (#1) `give_order_on_debt` tasdiqlangan yuklamadan yopilganda `AuditLog` (`order.given_on_debt_loaded`) yozadigan va mashina egasi boshqa bo‘lsa unga `order.delivered` bildirishnomasi yuboradigan qilindi.
+      - (#2) `collect_debt_payment` va `create_sale_return` marshrutdan tashqari yetkazilgan buyurtmadan kelgan qarz/sotuv bo‘yicha to‘lov va qaytarishga ruxsat beradigan qilindi.
+      - (#3) Offline `bulk-sync` (`strict=False` / `offline=True`) da mijoz marshruti o‘zgarib qolgan qarz to‘lovi va qaytarishlar tashlab yuborilmasdan `AuditLog` (`debt_payment.off_route_sync`, `sale_return.off_route_sync`) bilan saqlanadigan qilindi.
+      - (#4, #6) `ensure_client_accessible` umumiy helperi yaratilib `create_order`, `sync.py` (`_handle_visit`, `_handle_order_create`), `clients/views.py` dagi takroriy tekshiruvlar va `orders/views.py` dagi dublikat blok olib tashlandi.
+      - (#5) `_guard_loading_confirmed` ajratilib `fulfill_order` ham `DRAFT`/`SENT` yuklamali buyurtmani (`LOADING_NOT_CONFIRMED`) bloklaydigan qilindi.
+    - **Verifikatsiya:** `ruff` (`0` xato), `makemigrations --check` (`No changes`), `test_orders.py + test_sales.py + test_clients.py + test_order_taker.py` (`113 passed`), to‘liq `pytest` (`712` test yig‘ildi va 100% o‘tdi).
+
+56. **Xavfsizlik Auditi (#1–#5 Bandlar) Tuzatildi va Qayta Skanlandi:**
+    - **Backend (`ocr/views.py`, `ocr/serializers.py`, `ocr/services/preprocess.py`, `providers.py`, `scan.py`, `users/views.py`):**
+      - (#1) `InvoiceScanViewSet.create` ga `ensure_same_branch` va `WAREHOUSE` xodimi uchun `WAREHOUSE_MISMATCH` (`403`) tekshiruvi qo‘shildi.
+      - (#2) `UserViewSet._branch_extra` va `perform_update`: `BRANCH_MANAGER` o‘z ruxsat bayroqlari (`can_*`) hamda `is_active` ni o‘zgartira olmaydi (`403`); ruxsat/ombor/parol o‘zgarishlari `AuditLog` ga yoziladi.
+      - (#3) OCR tasvirlari uchun 10 MB hajm chegarasi, `>2048px` kichraytirish, magic-byte MIME aniqlash (`png`/`webp`/`gif`/`jpeg`) hamda LLM natijalarida `items[:200]`, `confidence ∈ [0,1]` va manfiy sonlarni (`qty<=0`, `price<0` -> `None`) cheklash joriy qilindi.
+      - (#5) `docker-compose.yml` (`minio-init`) da `AWS_SECRET_ACCESS_KEY:?required` majburiy qilindi.
+    - **Frontend (`authStore.ts`):**
+      - (#4) `useAuthStore.clear()` chaqirilganda `pinLock.lock()` ham ishga tushib, `sessionStorage` dagi PIN unlock holati tozalanadigan qilindi (offline PWA talabi sababli `localStorage` dagi cross-tab refresh mexanizmi saqlandi).
+    - **Verifikatsiya:** `ruff` (`0` xato), `makemigrations --check` (`No changes`), `test_ocr.py + test_branch_isolation.py` (`61 passed`), to‘liq `pytest` (`715` test yig‘ildi va 100% o‘tdi), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `293` test), `vite build` (`OK`, 132 entries), `sync-frontend.sh --sync & --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`710` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `292` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `292` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`715` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `293` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `293` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

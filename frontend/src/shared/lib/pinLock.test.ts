@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useAuthStore } from '@/shared/store/authStore';
 import {
   MAX_ATTEMPTS,
   clearPin,
@@ -74,5 +75,13 @@ describe('pinLock — qurilmadagi PIN qulfi', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('logout / clear() chaqirilganda PIN unlock holati tozalanadi', async () => {
+    await setPin(USER, '4821');
+    expect(isUnlocked()).toBe(true);
+
+    useAuthStore.getState().clear();
+    expect(isUnlocked()).toBe(false);
   });
 });

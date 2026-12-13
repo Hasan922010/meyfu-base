@@ -618,3 +618,25 @@ def test_branch_manager_cannot_block_or_delete_senior_staff_in_same_branch(world
     assert senior.is_active is True and senior.is_deleted is False
     assert admin_in_branch.is_active is True and admin_in_branch.is_deleted is False
 
+
+def test_branch_manager_cannot_escalate_own_permissions_or_status(world):
+    bm = world["a"]["manager"]
+    bm.can_receive_stock = False
+    bm.save(update_fields=["can_receive_stock"])
+    api = _login(bm.phone)
+
+    r_perm = api.patch(
+        f"/api/v1/users/{bm.pk}/", {"can_receive_stock": True}, format="json"
+    )
+    assert r_perm.status_code == 403
+
+    r_active = api.patch(
+        f"/api/v1/users/{bm.pk}/", {"is_active": False}, format="json"
+    )
+    assert r_active.status_code == 403
+
+    bm.refresh_from_db()
+    assert bm.is_active is True
+    assert bm.can_receive_stock is False
+
+

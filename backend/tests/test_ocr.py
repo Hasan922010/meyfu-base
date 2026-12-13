@@ -309,3 +309,53 @@ def test_enqueue_scan_defers_to_on_commit_when_not_eager(settings, monkeypatch):
     assert any(cb for _sids, cb, *_ in connection.run_on_commit)
 
 
+@pytest.mark.django_db
+def test_warehouse_cannot_upload_ocr_scan_for_other_warehouse(warehouse):
+    from rest_framework.test import APIClient
+
+    from apps.users.models import User
+    from apps.warehouse.models import Warehouse
+
+    wh1 = warehouse["warehouse"]
+    wh2 = Warehouse.objects.create(name="Boshqa Ombor")
+    wh_user = User.objects.create_user(
+        phone="+998907771234", password="pass12345", full_name="Omborchi 1",
+        role="WAREHOUSE", warehouse=wh1, can_scan_invoices=True,
+    )
+    api = APIClient()
+    api.force_authenticate(user=wh_user)
+
+    resp = _upload(api, wh2)
+    assert resp.status_code == 403
+    assert resp.data["error"]["code"] == "WAREHOUSE_MISMATCH"
+
+
+@pytest.mark.django_db
+def test_ocr_ai_bounds_items_confidence_and_negative_numbers(warehouse):
+    from apps.ocr.constants import ScanStatus
+    from apps.ocr.models import InvoiceScan, InvoiceScanLine
+    from apps.ocr.services import providers
+    from apps.ocr.services import scan as scan_mod
+    from apps.users.models import User
+
+    assert providers._detect_media_type(b"\x89PNG\r\n\x1a\n...") == "image/png"
+    assert providers._detect_media_type(b"RIFF1234WEBP") == "image/webp"
+
+    u = User.objects.create_user(
+        phone="+998907771235", password="pass12345", full_name="Admin", role="SUPER_ADMIN"
+    )
+    scan = InvoiceScan.objects.create(
+        uploaded_by=u, warehouse=warehouse["warehouse"], status=ScanStatus.PROCESSING
+    )
+    items = [{"name": f"Item {i}", "quantity": "-5" if i == 0 else "2", "price": "-100" if i == 0 else "1000"} for i in range(250)]
+    scan_mod._apply_ai(scan, {"confidence": "2.5", "items": items})
+
+    lines = list(InvoiceScanLine.objects.filter(scan=scan).order_by("line_number"))
+    assert len(lines) == 200
+    assert scan.confidence == Decimal("1")
+    assert lines[0].final_quantity is None
+    assert lines[0].final_price is None
+    assert lines[0].low_confidence is True
+
+
+
