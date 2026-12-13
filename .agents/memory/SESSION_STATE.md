@@ -387,11 +387,26 @@
       - (#4) `useAuthStore.clear()` chaqirilganda `pinLock.lock()` ham ishga tushib, `sessionStorage` dagi PIN unlock holati tozalanadigan qilindi (offline PWA talabi sababli `localStorage` dagi cross-tab refresh mexanizmi saqlandi).
     - **Verifikatsiya:** `ruff` (`0` xato), `makemigrations --check` (`No changes`), `test_ocr.py + test_branch_isolation.py` (`61 passed`), to‘liq `pytest` (`715` test yig‘ildi va 100% o‘tdi), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `293` test), `vite build` (`OK`, 132 entries), `sync-frontend.sh --sync & --check` (`OK`).
 
+57. **Ma’lumotlar Bazasi va ORM Optimizatsiyasi (`/ponytail` + `/agency-data-engineer`):**
+    - **Hisobot va Dashboard N+1/Scan Tuzatishlari (`branch_compare.py`, `aggregates.py`):**
+      - `branch_comparison` har filial uchun ~9 ta alohida so‘rov yuborish o‘rniga `_group_sum` / `values(...).annotate(...)` orqali barcha filiallarni doimiy (~9 ta) batch so‘rovda yig‘adigan qilindi.
+      - `debt_aging` Python siklida barcha qarzlarni aylanish o‘rniga PostgreSQL shartli agregatsiyasi (`Sum(..., filter=Q(...))`) hamda guruhlangan `values("client_id", ...).annotate(Min("due_date"))` ga o‘tkazildi.
+      - `_dashboard_compute` (30 soniyalik `dashboard_tick`) da `active_distributors` va `flagged_sales` asosiy `sales.aggregate(...)` ichiga birlashtirilib (`-2` skan), `ClientVisit.checked_in_at__date=day` indeksdan foydalanuvchi kunlik `[day_start, day_end)` oralig‘iga almashtirildi.
+    - **Yangi Indekslar va PostgreSQL `pg_trgm` (`sales`, `clients`, `warehouse`, `orders`):**
+      - `Sale` (`(branch, date, status)`, `(branch, -created_at)`), `SaleReturn` (`(branch, -date)`), `Debt` (ochiq qarzlar uchun partial indekslar: `debt_open_status_due_idx`, `debt_client_open_due_idx`), `Client` (`(branch, name)`), `ClientVisit` (`(-checked_in_at)`), `ClientAdvance` (`(client, -date)`), `Stock` (`stock_active_prod_wh_idx` partial `is_deleted=False`), `Purchase`/`Loading`/`Transfer` (`warehouse`/`from_warehouse`/`to_warehouse` + `status` + `-date`), `Order` (`(client, -date)`, `(loading, status)`) qo‘shildi va migratsiyalar yaratildi (`clients/0009`, `orders/0004`, `sales/0012`, `warehouse/0012`).
+      - PostgreSQL `icontains` qidiruvlari (`Client.name`, `Client.phone`, `Product.name`, `Sale.number`) uchun `sales/0013_pg_trgm_search_indexes.py` (`atomic=False`, `TrigramExtension` + `CREATE INDEX CONCURRENTLY`) qo‘shildi (SQLite test muhitida xavfsiz o‘tkazib yuboriladi).
+    - **PostgreSQL 16 Docker Tuning (`docker-compose.yml`):** `db` servisiga `shared_buffers=256MB`, `effective_cache_size=768MB`, `work_mem=8MB`, `maintenance_work_mem=64MB`, `random_page_cost=1.1`, `effective_io_concurrency=200`, `shared_preload_libraries=pg_stat_statements`, `log_min_duration_statement=500` qo‘shildi (`docker compose config --quiet` OK).
+    - **Verifikatsiya:** `test_query_counts.py` ga `test_branch_comparison_query_count_is_bounded` va `test_debt_aging_buckets_and_query_count` qo‘shildi; `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), to‘liq `pytest backend/` (**717 passed in 45.86s**).
+
+58. **Docker va Docker Compose Yig‘ildi (`docker/Dockerfile`):**
+    - `docker/Dockerfile` da `pip install` tarmoq timeout sababli yiqilmasligi uchun `--default-timeout=120 --retries 5` qo‘shildi.
+    - `docker compose config --quiet`, `docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet`, `bash scripts/sync-frontend.sh --check` va `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir) muvaffaqiyatli yig‘ildi.
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`715` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`717` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `293` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `293` test)
 - **Deploy hujjati:** `replica/deploy.md`

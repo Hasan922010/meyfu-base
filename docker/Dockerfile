@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY backend/requirements ./requirements
 ARG REQUIREMENTS=prod
-RUN pip install -r requirements/${REQUIREMENTS}.txt
+RUN pip install --default-timeout=120 --retries 5 -r requirements/${REQUIREMENTS}.txt
 
 COPY backend/ .
 COPY docker/entrypoint.sh /entrypoint.sh
