@@ -6,13 +6,17 @@ import type { SyncState } from './useSync';
 
 /** CLAUDE.md 4.5 — yuqorida doim holat. */
 export function SyncBadge({ state }: { state: SyncState }): ReactElement {
-  const { online, pending, dead, syncing } = state;
+  const { online, pending, dead, attention = 0, syncing } = state;
 
   let text: string;
   let cls: string;
   let icon: ReactElement;
   if (dead > 0) {
     text = `${dead} ta yuborilmadi`;
+    cls = 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300';
+    icon = <TriangleAlert size={14} aria-hidden />;
+  } else if (attention > 0 && online) {
+    text = `${attention} ta xato`;
     cls = 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300';
     icon = <TriangleAlert size={14} aria-hidden />;
   } else if (!online) {

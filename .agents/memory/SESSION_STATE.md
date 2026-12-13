@@ -412,13 +412,20 @@
     - `MyClientsPage.tsx` (`collectMut.onSuccess`, `Math.floor(totalClientDebt)`), `DebtCollectPage.tsx` (`mutation.reset()`, `mutation.onSuccess`, `Math.floor`), va `offline/sync.ts` (`activePush` umumiy promise) yangilandi: kasrli qarzlarda tugma bloklanmaydi, onlayn to‘lovdan so‘ng `pushOutbox()` tugashi bilan mijoz qarzi darhol qayta yuklanadi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
     - **Verifikatsiya:** `test_collect_debt_payment_avoids_outer_join_on_select_for_update` qo‘shildi; to‘liq `.venv/bin/pytest backend/` (**719 passed in 48.97s**), `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), `sync-frontend.sh --check` (`OK`), `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir hamda `tsc -b && vite build` OK).
 
+61. **Sinxronizatsiya Auditidagi Barcha Muammolar Tuzatildi (`sync.py`, `actions.ts`, `outbox.ts`, `sync.ts`, `useSync.ts`, `SyncBadge.tsx`, `MobileLayout.tsx`, `useEventStream.ts`):**
+    - `actions.ts`: `applyLocalSaleEffects` umumiy helperi chiqarildi; `fulfillOrderLocal` `db.orders` dan yetkazilgan buyurtmani o‘chiradi va offline avans deltasini kuzatish uchun `client` ni saqlaydi.
+    - `outbox.ts` & `sync.ts`: `unsentClientDeltas()` qo‘shilib `pullReferenceData()` / `pullDebts()` yuborilmagan qarz to‘lovi va avans ayirmalarini saqlab qoladi; `TERMINAL_CODES` kengaytirildi (`DEBT_ALREADY_PAID`, `RETURN_EXCEEDS_SOLD`, `*_FORBIDDEN`, `CLIENT_NOT_ON_ROUTE`, `BAD_NUMBER`, `UNKNOWN_OP_TYPE` va b.); `sendChunk` HTTP `400`/`413`/`422` da paketni ikkiga bo‘lib yuboradi (yoki bitta noto‘g‘ri operatsiyani `DEAD` qiladi).
+    - `sync.py` & `expenses/services.py`: `(KeyError, TypeError, ValueError)` `VALIDATION_ERROR` sifatida, parallel `client_uuid` `IntegrityError` esa `DUPLICATE` sifatida qaytariladi; `expenses/services.py` izohi yangilandi.
+    - `useSync.ts`, `SyncBadge.tsx`, `MobileLayout.tsx`, `useEventStream.ts`, `offline/README.md`: birinchi `FAILED`/`CONFLICT` xatoda `SyncBadge` darhol ogohlantiradi (`attentionCount`), `MobileLayout` da `fullSync(3 * 60_000)` TTL qo‘llandi, WebSocket `loading.confirmed` (`pullVanStock`) va `order.*` (`pullOrdersToDeliver`) keshni yangilaydi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
+    - **Verifikatsiya:** `.venv/bin/pytest backend/` (**720 passed in 46.66s**), `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes`), `sync-frontend.sh --check` (`OK`), Docker frontend builder (`tsc -b && vite build`, `eslint . --max-warnings 0`, `vitest run`: **69 fayl / 296 test 100% o‘tdi**) hamda `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir OK).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`719` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `293` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `293` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`720` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `296` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `296` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

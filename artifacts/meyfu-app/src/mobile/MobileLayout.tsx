@@ -130,9 +130,9 @@ export function MobileLayout(): ReactElement {
   const blocked =
     isSaleBlocked || isOrderBlocked || isReceiveBlocked || isOrderTakerDefaultBlocked;
 
-  // Ochilishda avval navbatni yuboramiz, keyin tortamiz (UX N3)
+  // Ochilishda avval navbatni yuboramiz; referensiya keshini kamida 3 daqiqada bir yangilaymiz
   useEffect(() => {
-    if (navigator.onLine) void fullSync().catch(() => undefined);
+    if (navigator.onLine) void fullSync(3 * 60_000).catch(() => undefined);
   }, []);
 
   return (

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { pullOrdersToDeliver, pullVanStock } from '@/offline/sync';
 import { fetchWsTicket } from '@/shared/api/auth';
 import { env } from '@/shared/config/env';
 import { useToast } from '@/shared/lib/toast';
@@ -131,6 +132,14 @@ export function useEventStream(): { connected: boolean } {
         case 'loading.confirmed':
           void qc.invalidateQueries({ queryKey: ['loadings'] });
           void qc.invalidateQueries({ queryKey: ['dashboard'] });
+          if (navigator.onLine) void pullVanStock().catch(() => undefined);
+          break;
+        case 'order.placed':
+        case 'order.assigned':
+        case 'order.cancelled':
+        case 'order.delivered':
+          void qc.invalidateQueries({ queryKey: ['orders'] });
+          if (navigator.onLine) void pullOrdersToDeliver().catch(() => undefined);
           break;
         case 'stock.low':
           void qc.invalidateQueries({ queryKey: ['stock'] });

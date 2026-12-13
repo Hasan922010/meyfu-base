@@ -32,6 +32,30 @@ function todayISO(): string {
   return businessDateISO();
 }
 
+async function applyLocalSaleEffects(
+  clientId: string | undefined,
+  lines: Array<{ product: string; qty: number }>,
+  total: number,
+): Promise<void> {
+  for (const line of lines) {
+    const vs = await db.van_stock.get(line.product);
+    if (vs) {
+      await db.van_stock.update(line.product, {
+        quantity: Math.max(0, vs.quantity - line.qty),
+      });
+    }
+  }
+  if (clientId && total > 0) {
+    const clientRow = await db.clients.get(clientId);
+    if (clientRow && Number(clientRow.advance_balance || 0) > 0) {
+      const adv = Number(clientRow.advance_balance || 0);
+      await db.clients.update(clientId, {
+        advance_balance: Math.max(0, adv - Math.min(adv, total)).toFixed(2),
+      });
+    }
+  }
+}
+
 /**
  * Sotuvni AVVAL lokal bazaga yozadi (CLAUDE.md 4.2):
  *  - outbox'ga operatsiya qo'shadi
@@ -66,22 +90,12 @@ export async function saveSaleLocal(input: LocalSaleInput): Promise<string> {
       `Sotuv · ${input.client_name} · ${total.toLocaleString('ru-RU')} so'm`,
     );
 
-    // Lokal mashina qoldig'ini kamaytiramiz
-    for (const line of input.lines) {
-      const vs = await db.van_stock.get(line.product);
-      if (vs) {
-        await db.van_stock.update(line.product, {
-          quantity: Math.max(0, vs.quantity - line.quantity),
-        });
-      }
-    }
-    const clientRow = await db.clients.get(input.client);
-    if (clientRow && total > 0 && Number(clientRow.advance_balance || 0) > 0) {
-      const adv = Number(clientRow.advance_balance || 0);
-      await db.clients.update(input.client, {
-        advance_balance: Math.max(0, adv - Math.min(adv, total)).toFixed(2),
-      });
-    }
+    // Lokal mashina qoldig'i va mijoz avansini kamaytiramiz
+    await applyLocalSaleEffects(
+      input.client,
+      input.lines.map((l) => ({ product: l.product, qty: l.quantity })),
+      total,
+    );
     return id;
   });
 
@@ -335,51 +349,49 @@ export async function fulfillOrderLocal(input: {
   );
   const needsDue =
     input.payment_type === 'QARZ' || input.payment_type === 'ARALASH';
-  // Navbat yozuvi va lokal qoldiq — bitta tranzaksiya: yarmi yozilib qolmasin (FE-114)
-  const uuid = await db.transaction('rw', db.outbox, db.van_stock, db.clients, async () => {
-    const id = await enqueue(
-      'order_fulfill',
-      {
-        order: input.order,
-        payment_type: input.payment_type,
-        paid_amount:
-          input.payment_type === 'ARALASH' ? String(input.paid_amount ?? 0) : undefined,
-        due_date: needsDue ? (input.due_date ?? undefined) : undefined,
-        note: input.note ?? '',
-        date: todayISO(),
-        device_time: new Date().toISOString(),
-        latitude: input.latitude,
-        longitude: input.longitude,
-        lines: input.lines.map((l) => ({
-          item: l.item,
-          // server e'tiborsiz qoldiradi; lokal qoldiqni qayta hisoblash uchun (FE-102)
-          product: l.product,
-          delivered_quantity: String(l.delivered_quantity),
-          ...(l.price != null ? { price: String(l.price) } : {}),
-        })),
-      },
-      `Yetkazish · ${input.client_name} · ${total.toLocaleString('ru-RU')} so'm`,
-    );
+  // Navbat yozuvi, buyurtma holati va lokal qoldiq — bitta tranzaksiya (FE-114)
+  const uuid = await db.transaction(
+    'rw',
+    db.outbox,
+    db.van_stock,
+    db.clients,
+    db.orders,
+    async () => {
+      const id = await enqueue(
+        'order_fulfill',
+        {
+          order: input.order,
+          // server e'tiborsiz qoldiradi; offline avans deltasini qayta hisoblash uchun
+          ...(input.client ? { client: input.client } : {}),
+          payment_type: input.payment_type,
+          paid_amount:
+            input.payment_type === 'ARALASH' ? String(input.paid_amount ?? 0) : undefined,
+          due_date: needsDue ? (input.due_date ?? undefined) : undefined,
+          note: input.note ?? '',
+          date: todayISO(),
+          device_time: new Date().toISOString(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+          lines: input.lines.map((l) => ({
+            item: l.item,
+            // server e'tiborsiz qoldiradi; lokal qoldiqni qayta hisoblash uchun (FE-102)
+            product: l.product,
+            delivered_quantity: String(l.delivered_quantity),
+            ...(l.price != null ? { price: String(l.price) } : {}),
+          })),
+        },
+        `Yetkazish · ${input.client_name} · ${total.toLocaleString('ru-RU')} so'm`,
+      );
 
-    for (const line of input.lines) {
-      const vs = await db.van_stock.get(line.product);
-      if (vs) {
-        await db.van_stock.update(line.product, {
-          quantity: Math.max(0, vs.quantity - line.delivered_quantity),
-        });
-      }
-    }
-    if (input.client && total > 0) {
-      const clientRow = await db.clients.get(input.client);
-      if (clientRow && Number(clientRow.advance_balance || 0) > 0) {
-        const adv = Number(clientRow.advance_balance || 0);
-        await db.clients.update(input.client, {
-          advance_balance: Math.max(0, adv - Math.min(adv, total)).toFixed(2),
-        });
-      }
-    }
-    return id;
-  });
+      await db.orders.delete(input.order);
+      await applyLocalSaleEffects(
+        input.client,
+        input.lines.map((l) => ({ product: l.product, qty: l.delivered_quantity })),
+        total,
+      );
+      return id;
+    },
+  );
 
   void pushOutbox();
   return uuid;

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./sync', () => ({ pushOutbox: vi.fn(() => Promise.resolve()) }));
 
-import { saveOrderLocal, saveSaleLocal, saveSaleReturnLocal } from './actions';
+import { fulfillOrderLocal, saveOrderLocal, saveSaleLocal, saveSaleReturnLocal } from './actions';
 import { db } from './db';
 
 const LINE = { product: 'p1', product_name: 'Ariel 3kg', quantity: 2, price: 45000 };
@@ -102,5 +102,32 @@ describe('saveSaleLocal — lokal avans qoldig‘ini kamaytirish', () => {
 
     const updated = await db.clients.get('c1');
     expect(updated?.advance_balance).toBe('10000.00');
+  });
+
+  it("fulfillOrderLocal buyurtmani db.orders dan o'chiradi (offline dublikat bo'lmasin)", async () => {
+    await db.orders.clear();
+    await db.orders.put({
+      id: 'ord-1',
+      number: 'ZAK-1',
+      client: 'c1',
+      client_name: 'Do‘kon',
+      status: 'LOADED',
+      status_display: 'Yuklangan',
+      payment_intent: 'NAQD',
+      total_amount: '90000',
+      taken_by_name: 'Agent',
+      items: [],
+    });
+
+    await fulfillOrderLocal({
+      order: 'ord-1',
+      client: 'c1',
+      client_name: 'Do‘kon',
+      payment_type: 'NAQD',
+      lines: [{ item: 'i1', product: 'p1', delivered_quantity: 2, price: 45000 }],
+    });
+
+    expect(await db.orders.get('ord-1')).toBeUndefined();
+    expect((await db.van_stock.get('p1'))?.quantity).toBe(3);
   });
 });

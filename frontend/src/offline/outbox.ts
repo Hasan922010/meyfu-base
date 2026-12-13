@@ -70,6 +70,15 @@ export async function unsentCount(): Promise<number> {
     .count();
 }
 
+/** Darhol foydalanuvchi e'tibori kerak bo'lgan yozuvlar (birinchi xatodanoq). */
+export async function attentionCount(): Promise<number> {
+  return db.outbox
+    .where('status')
+    .anyOf('FAILED', 'CONFLICT', 'DEAD')
+    .filter(isMine)
+    .count();
+}
+
 /** 20 urinishdan keyin to'xtatilgan — foydalanuvchi aralashuvi kerak. */
 export async function deadCount(): Promise<number> {
   return db.outbox.where('status').equals('DEAD').filter(isMine).count();
@@ -126,6 +135,20 @@ const TERMINAL_CODES = new Set([
   'ORDER_NOT_ASSIGNED',
   'NOT_FOUND',
   'VALIDATION_ERROR',
+  'DEBT_ALREADY_PAID',
+  'RETURN_EXCEEDS_SOLD',
+  'SALES_FORBIDDEN',
+  'DEBT_SALE_FORBIDDEN',
+  'DEBT_COLLECTION_FORBIDDEN',
+  'EXPENSE_RECORDING_FORBIDDEN',
+  'ORDER_TAKING_FORBIDDEN',
+  'CLIENT_NOT_ON_ROUTE',
+  'ORDER_LINE_NOT_FOUND',
+  'NOTHING_DELIVERED',
+  'LOADING_NOT_CONFIRMED',
+  'INVALID_STATUS',
+  'UNKNOWN_OP_TYPE',
+  'BAD_NUMBER',
 ]);
 
 export async function applyResult(result: {
@@ -229,4 +252,54 @@ export async function unsentStockDelta(): Promise<Map<string, number>> {
     }
   }
   return delta;
+}
+
+/**
+ * Hali serverga yetmagan qarz to'lovlari va avans ishlatadigan sotuv/yetkazishlar.
+ * Pull qilinganda serverdan kelgan eski qoldiq lokal to'lovlarni bosib ketmasin.
+ */
+export async function unsentClientDeltas(): Promise<{
+  debtByClient: Map<string, number>;
+  debtById: Map<string, number>;
+  advanceSpendByClient: Map<string, number>;
+}> {
+  const ops = await db.outbox
+    .where('status')
+    .anyOf('PENDING', 'SENDING', 'FAILED')
+    .filter(isMine)
+    .toArray();
+  const debtByClient = new Map<string, number>();
+  const debtById = new Map<string, number>();
+  const advanceSpendByClient = new Map<string, number>();
+
+  for (const op of ops) {
+    const p = op.payload as {
+      client?: unknown;
+      debt?: unknown;
+      amount?: unknown;
+      items?: Array<{ quantity?: unknown; price?: unknown }>;
+      lines?: Array<{ delivered_quantity?: unknown; price?: unknown }>;
+    };
+    if (op.type === 'debt_payment') {
+      const amt = lineQty(p.amount);
+      if (amt <= 0) continue;
+      if (typeof p.debt === 'string') {
+        debtById.set(p.debt, (debtById.get(p.debt) ?? 0) + amt);
+      } else if (typeof p.client === 'string') {
+        debtByClient.set(p.client, (debtByClient.get(p.client) ?? 0) + amt);
+      }
+    } else if ((op.type === 'sale' || op.type === 'order_fulfill') && typeof p.client === 'string') {
+      const total =
+        op.type === 'sale'
+          ? (p.items ?? []).reduce((s, l) => s + lineQty(l.quantity) * lineQty(l.price), 0)
+          : (p.lines ?? []).reduce(
+              (s, l) => s + lineQty(l.delivered_quantity) * lineQty(l.price),
+              0,
+            );
+      if (total > 0) {
+        advanceSpendByClient.set(p.client, (advanceSpendByClient.get(p.client) ?? 0) + total);
+      }
+    }
+  }
+  return { debtByClient, debtById, advanceSpendByClient };
 }

@@ -1,4 +1,6 @@
-import { api } from '@/shared/api/client';
+import { isAxiosError } from 'axios';
+
+import { api, extractApiError } from '@/shared/api/client';
 import { catalogApi } from '@/shared/api/catalog';
 import { clientsApi } from '@/shared/api/clients';
 import { companyApi } from '@/shared/api/company';
@@ -17,13 +19,14 @@ import type { ApiSuccess } from '@/shared/types/api';
 import type { Client } from '@/shared/types/clients';
 import type { Product } from '@/shared/types/catalog';
 
-import { db, setMeta, type OutboxOp } from './db';
+import { db, getMeta, setMeta, type OutboxOp } from './db';
 import {
   applyResult,
   dueOps,
   markSending,
   markChunkFailed,
   recoverOrphanedSending,
+  unsentClientDeltas,
   unsentStockDelta,
 } from './outbox';
 
@@ -81,21 +84,29 @@ export async function pullReferenceData(): Promise<void> {
     allClients.push(...clients.results);
     if (!clients.next) break;
   }
-  await db.transaction('rw', db.clients, async () => {
+  await db.transaction('rw', db.clients, db.outbox, async () => {
+    const { debtByClient, advanceSpendByClient } = await unsentClientDeltas();
     await db.clients.clear();
     await db.clients.bulkPut(
-      allClients.map((c) => ({
-        id: c.id,
-        name: c.name,
-        owner_name: c.owner_name,
-        phone: c.phone,
-        address: c.address,
-        route: c.route,
-        debt_limit: c.debt_limit,
-        current_debt: c.current_debt,
-        advance_balance: c.advance_balance,
-        is_blocked: c.is_blocked,
-      })),
+      allClients.map((c) => {
+        const paidOffline = debtByClient.get(c.id) ?? 0;
+        const spentAdv = advanceSpendByClient.get(c.id) ?? 0;
+        const currDebt = Math.max(0, Number(c.current_debt || 0) - paidOffline);
+        const currAdv = Math.max(0, Number(c.advance_balance || 0) - spentAdv);
+        return {
+          id: c.id,
+          name: c.name,
+          owner_name: c.owner_name,
+          phone: c.phone,
+          address: c.address,
+          route: c.route,
+          debt_limit: c.debt_limit,
+          current_debt: paidOffline > 0 ? currDebt.toFixed(2) : c.current_debt,
+          advance_balance:
+            spentAdv > 0 && c.advance_balance != null ? currAdv.toFixed(2) : c.advance_balance,
+          is_blocked: c.is_blocked,
+        };
+      }),
     );
   });
 
@@ -119,7 +130,7 @@ export async function pullReferenceData(): Promise<void> {
 }
 
 /** Yetkazish uchun biriktirilgan buyurtmalar (v4 T1) — best-effort. */
-async function pullOrdersToDeliver(): Promise<void> {
+export async function pullOrdersToDeliver(): Promise<void> {
   try {
     const toDeliver = await ordersApi.myToDeliver();
     await db.transaction('rw', db.orders, async () => {
@@ -157,9 +168,32 @@ async function pullOrdersToDeliver(): Promise<void> {
 async function pullDebts(): Promise<void> {
   try {
     const list = await debtsApi.myRoute();
-    await db.transaction('rw', db.debts, async () => {
+    await db.transaction('rw', db.debts, db.outbox, async () => {
+      const { debtById, debtByClient } = await unsentClientDeltas();
+      const sorted = [...list].sort((a, b) =>
+        (a.due_date ?? '9999-12-31').localeCompare(b.due_date ?? '9999-12-31'),
+      );
+      const clientLeft = new Map(debtByClient);
+      const adjusted = sorted.map((d) => {
+        let paid = debtById.get(d.id) ?? 0;
+        const cLeft = clientLeft.get(d.client) ?? 0;
+        const remAfterId = Math.max(0, Number(d.remaining) - paid);
+        if (cLeft > 0 && remAfterId > 0) {
+          const take = Math.min(cLeft, remAfterId);
+          paid += take;
+          clientLeft.set(d.client, cLeft - take);
+        }
+        if (paid <= 0) return d;
+        const nextRem = Math.max(0, Number(d.remaining) - paid);
+        return {
+          ...d,
+          paid_amount: String(Number(d.paid_amount) + paid),
+          remaining: String(nextRem),
+          status: nextRem <= 0 ? ('PAID' as const) : ('PARTIAL' as const),
+        };
+      });
       await db.debts.clear();
-      await db.debts.bulkPut(list);
+      await db.debts.bulkPut(adjusted);
     });
   } catch {
     // offline yoki ruxsat yo'q — mavjud kesh saqlanadi
@@ -195,23 +229,43 @@ export const SYNC_CHUNK = 50;
 
 async function sendChunk(ops: OutboxOp[]): Promise<{ sent: number; failed: number }> {
   await markSending(ops.map((o) => o.client_uuid));
-  const { data } = await api.post<ApiSuccess<BulkSyncResult>>('/sales/bulk-sync/', {
-    operations: ops.map((o) => ({
-      type: o.type,
-      client_uuid: o.client_uuid,
-      payload: o.payload,
-    })),
-  });
-  assertApiShape(bulkSyncDataShape, data.data, 'bulk-sync');
+  try {
+    const { data } = await api.post<ApiSuccess<BulkSyncResult>>('/sales/bulk-sync/', {
+      operations: ops.map((o) => ({
+        type: o.type,
+        client_uuid: o.client_uuid,
+        payload: o.payload,
+      })),
+    });
+    assertApiShape(bulkSyncDataShape, data.data, 'bulk-sync');
 
-  let sent = 0;
-  let failed = 0;
-  for (const r of data.data.results) {
-    await applyResult(r);
-    if (r.status === 'SENT' || r.status === 'DUPLICATE') sent += 1;
-    else failed += 1;
+    let sent = 0;
+    let failed = 0;
+    for (const r of data.data.results) {
+      await applyResult(r);
+      if (r.status === 'SENT' || r.status === 'DUPLICATE') sent += 1;
+      else failed += 1;
+    }
+    return { sent, failed };
+  } catch (err) {
+    const status = isAxiosError(err) ? err.response?.status : undefined;
+    if ((status === 400 || status === 413 || status === 422) && ops.length > 1) {
+      // Bitta buzuq yozuv qolgan operatsiyalarni to'smasin — paketni bo'lib yuboramiz
+      const mid = Math.ceil(ops.length / 2);
+      const a = await sendChunk(ops.slice(0, mid));
+      const b = await sendChunk(ops.slice(mid));
+      return { sent: a.sent + b.sent, failed: a.failed + b.failed };
+    }
+    if ((status === 400 || status === 422) && ops.length === 1 && ops[0]) {
+      await applyResult({
+        client_uuid: ops[0].client_uuid,
+        status: 'FAILED',
+        error: { code: 'VALIDATION_ERROR', message: extractApiError(err) },
+      });
+      return { sent: 0, failed: 1 };
+    }
+    throw err;
   }
-  return { sent, failed };
 }
 
 async function _pushOutboxLocked(): Promise<{ sent: number; failed: number }> {
@@ -260,10 +314,16 @@ export async function pushOutbox(): Promise<{ sent: number; failed: number }> {
   return activePush;
 }
 
-export async function fullSync(): Promise<void> {
+export async function fullSync(maxPullAgeMs?: number): Promise<void> {
   await pushOutbox();
-  if (navigator.onLine) {
-    await pullReferenceData();
-    await pushOutbox();
+  if (!navigator.onLine) return;
+  if (maxPullAgeMs != null) {
+    const last = await getMeta('last_pull');
+    const lastMs = last ? Date.parse(last) : NaN;
+    if (Number.isFinite(lastMs) && Date.now() - lastMs < maxPullAgeMs) {
+      return;
+    }
   }
+  await pullReferenceData();
+  await pushOutbox();
 }

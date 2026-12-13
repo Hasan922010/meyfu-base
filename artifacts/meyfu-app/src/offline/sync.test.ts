@@ -6,7 +6,10 @@ const { post, myVanStock, clientsList, catalogProducts } = vi.hoisted(() => ({
   clientsList: vi.fn(),
   catalogProducts: vi.fn(),
 }));
-vi.mock('@/shared/api/client', () => ({ api: { post } }));
+vi.mock('@/shared/api/client', () => ({
+  api: { post },
+  extractApiError: (e: unknown) => (e instanceof Error ? e.message : 'Xato'),
+}));
 vi.mock('@/shared/api/warehouse', () => ({ warehouseApi: { myVanStock } }));
 vi.mock('@/shared/api/catalog', () => ({
   catalogApi: { products: catalogProducts },
@@ -289,5 +292,42 @@ describe('pushOutbox — audit FE-105', () => {
 
     expect(post).toHaveBeenCalledTimes(3);
     expect(r.sent).toBe(120);
+  });
+
+  it('pullReferenceData yuborilmagan qarz to‘lovi va avans sarfini saqlab qoladi', async () => {
+    myVanStock.mockResolvedValue([]);
+    await enqueue(
+      'debt_payment',
+      { client: 'c1', amount: '40000', payment_type: 'NAQD' },
+      "Qarz to'lovi",
+    );
+    await enqueue(
+      'sale',
+      { client: 'c1', items: [{ product: 'p1', quantity: '2', price: '15000' }] },
+      'Sotuv',
+    );
+    clientsList.mockResolvedValue({
+      results: [
+        {
+          id: 'c1',
+          name: 'Do‘kon',
+          owner_name: '',
+          phone: '',
+          address: '',
+          route: null,
+          debt_limit: '0',
+          current_debt: '100000.00',
+          advance_balance: '50000.00',
+          is_blocked: false,
+        },
+      ],
+      next: null,
+    });
+
+    await pullReferenceData();
+
+    const c = await db.clients.get('c1');
+    expect(c?.current_debt).toBe('60000.00');
+    expect(c?.advance_balance).toBe('20000.00');
   });
 });

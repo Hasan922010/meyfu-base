@@ -13,20 +13,20 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.catalog.models import Product
 from apps.clients.models import Client, ClientVisit
 from apps.core.exceptions import BusinessError
-from apps.expenses.models import ExpenseCategory
+from apps.expenses.models import DistributorExpense, ExpenseCategory
 from apps.expenses.services import create_expense
 from apps.orders.models import Order
 from apps.users.constants import Role
 
 from ..constants import SaleStatus
-from ..models import Debt
+from ..models import Debt, DebtPayment, Sale, SaleReturn
 from .debt import collect_client_debt_payment, collect_debt_payment
 from .sale import SaleLine, create_sale, ensure_client_accessible
 from .sale_return import ReturnLine, create_sale_return
@@ -43,6 +43,25 @@ def _dec(value, default="0") -> Decimal:
         raise BusinessError(
             message=f"Noto'g'ri son: {value!r}", code="BAD_NUMBER"
         ) from exc
+
+
+_UUID_MODELS = {
+    "sale": Sale,
+    "order_fulfill": Sale,
+    "debt_payment": DebtPayment,
+    "sale_return": SaleReturn,
+    "visit": ClientVisit,
+    "expense": DistributorExpense,
+    "order_create": Order,
+}
+
+
+def _existing_server_id(op_type: str | None, client_uuid: str | None) -> str | None:
+    model = _UUID_MODELS.get(op_type or "")
+    if model is None or not client_uuid:
+        return None
+    pk = model.objects.filter(client_uuid=client_uuid).values_list("id", flat=True).first()
+    return str(pk) if pk else None
 
 
 def process_operations(operations: list[SyncOp], *, user) -> list[dict[str, Any]]:
@@ -69,6 +88,22 @@ def process_operations(operations: list[SyncOp], *, user) -> list[dict[str, Any]
                 "client_uuid": client_uuid, "status": "FAILED",
                 "error": {"code": "NOT_FOUND", "message": str(exc)},
             })
+        except (KeyError, TypeError, ValueError) as exc:
+            results.append({
+                "client_uuid": client_uuid, "status": "FAILED",
+                "error": {"code": "VALIDATION_ERROR", "message": f"Noto'g'ri ma'lumot: {exc}"},
+            })
+        except IntegrityError:
+            dup_id = _existing_server_id(op_type, client_uuid)
+            if dup_id:
+                results.append({
+                    "client_uuid": client_uuid, "status": "DUPLICATE", "server_id": dup_id,
+                })
+            else:
+                results.append({
+                    "client_uuid": client_uuid, "status": "FAILED",
+                    "error": {"code": "VALIDATION_ERROR", "message": "Ma'lumot yaxlitligi xatosi"},
+                })
         except Exception:  # noqa: BLE001
             logger.exception("bulk-sync operatsiyasi yiqildi: %s", client_uuid)
             results.append({

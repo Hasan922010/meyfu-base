@@ -4,6 +4,7 @@ import { db } from './db';
 import {
   MAX_ATTEMPTS,
   applyResult,
+  attentionCount,
   deadCount,
   deleteOp,
   enqueue,
@@ -100,11 +101,26 @@ describe('pendingCount / failedCount / retryFailed', () => {
     expect(await pendingCount()).toBe(2);
   });
 
-  it('failedCount faqat 3+ urinishdagilarni sanaydi', async () => {
+  it('failedCount faqat 3+ urinishdagilarni sanaydi, attentionCount esa darhol', async () => {
     const id = newUuid();
     await enqueue('sale', {}, 'x', id);
-    await failNTimes(id, 3);
+    await failNTimes(id, 1);
+    expect(await failedCount()).toBe(0);
+    expect(await attentionCount()).toBe(1);
+    await failNTimes(id, 2);
     expect(await failedCount()).toBe(1);
+  });
+
+  it('terminal biznes kodi (DEBT_ALREADY_PAID) darhol DEAD bo‘ladi', async () => {
+    const id = newUuid();
+    await enqueue('debt_payment', {}, 'x', id);
+    await applyResult({
+      client_uuid: id,
+      status: 'FAILED',
+      error: { code: 'DEBT_ALREADY_PAID', message: "To'langan" },
+    });
+    const [row] = await listOutbox();
+    expect(row?.status).toBe('DEAD');
   });
 
   it('retryFailed FAILED/CONFLICT/DEAD ni PENDING ga qaytaradi (attempts=0)', async () => {

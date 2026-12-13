@@ -1371,5 +1371,53 @@ def test_collect_debt_payment_avoids_outer_join_on_select_for_update(auth_api, v
     assert not any("LEFT OUTER JOIN" in sql for sql in debt_queries)
 
 
+@pytest.mark.django_db
+def test_bulk_sync_validation_and_concurrent_duplicate(auth_api, van_stocked):
+    """Yetishmayotgan payload maydoni VALIDATION_ERROR, parallel IntegrityError esa DUPLICATE beradi."""
+    import uuid
+    from unittest.mock import patch
+
+    from django.db import IntegrityError
+
+    from apps.sales.models import Sale
+    from apps.sales.services.sale import SaleLine, create_sale
+
+    # 1. Yetishmayotgan maydon -> INTERNAL emas, VALIDATION_ERROR
+    bad_resp = auth_api.post(
+        "/api/v1/sales/bulk-sync/",
+        {"operations": [{"type": "sale", "client_uuid": str(uuid.uuid4()), "payload": {}}]},
+        format="json",
+    )
+    assert bad_resp.status_code == 200
+    assert bad_resp.data["data"]["results"][0]["status"] == "FAILED"
+    assert bad_resp.data["data"]["results"][0]["error"]["code"] == "VALIDATION_ERROR"
+
+    # 2. Parallel worker IntegrityError -> DUPLICATE
+    dup_uuid = str(uuid.uuid4())
+    existing = create_sale(
+        distributor=van_stocked["distributor"],
+        client=van_stocked["client"],
+        payment_type="NAQD",
+        lines=[SaleLine(product=van_stocked["product"], quantity=Decimal("1"), price=Decimal("25000"))],
+        client_uuid=dup_uuid,
+    ).sale
+    def _raise_dup(*_args, **_kwargs):
+        raise IntegrityError("duplicate")
+
+    with patch.dict("apps.sales.services.sync._HANDLERS", {"sale": _raise_dup}):
+        dup_resp = auth_api.post(
+            "/api/v1/sales/bulk-sync/",
+            {"operations": [{"type": "sale", "client_uuid": dup_uuid, "payload": {}}]},
+            format="json",
+        )
+    assert dup_resp.status_code == 200
+    assert dup_resp.data["data"]["results"][0] == {
+        "client_uuid": dup_uuid,
+        "status": "DUPLICATE",
+        "server_id": str(existing.id),
+    }
+    assert Sale.objects.filter(client_uuid=dup_uuid).count() == 1
+
+
 
 
