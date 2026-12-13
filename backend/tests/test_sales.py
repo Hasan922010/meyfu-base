@@ -1326,5 +1326,50 @@ def test_resolve_conflict_deducts_client_advance(van_stocked):
     assert client.current_debt == Decimal("200000.00")
 
 
+@pytest.mark.django_db
+def test_collect_debt_payment_avoids_outer_join_on_select_for_update(auth_api, van_stocked):
+    """PostgreSQL da `Debt.select_for_update` nullable `sale` outer join qilmasin."""
+    import uuid
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.sales.services.debt import create_opening_debt
+
+    client = van_stocked["client"]
+    dist = van_stocked["distributor"]
+    create_opening_debt(client=client, amount=Decimal("100000"), user=dist)
+
+    with CaptureQueriesContext(connection) as ctx:
+        resp = auth_api.post(
+            "/api/v1/sales/bulk-sync/",
+            {
+                "operations": [
+                    {
+                        "type": "debt_payment",
+                        "client_uuid": str(uuid.uuid4()),
+                        "payload": {
+                            "client": str(client.id),
+                            "amount": "40000",
+                            "payment_type": "NAQD",
+                        },
+                    }
+                ]
+            },
+            format="json",
+        )
+    assert resp.status_code == 200
+    result = resp.data["data"]["results"][0]
+    assert result["status"] == "SENT", result
+    client.refresh_from_db()
+    assert client.current_debt == Decimal("60000.00")
+
+    debt_queries = [
+        q["sql"] for q in ctx.captured_queries if 'FROM "sales_debt"' in q["sql"]
+    ]
+    assert debt_queries
+    assert not any("LEFT OUTER JOIN" in sql for sql in debt_queries)
+
+
 
 

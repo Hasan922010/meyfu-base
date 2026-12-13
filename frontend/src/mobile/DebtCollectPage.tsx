@@ -4,6 +4,7 @@ import { useState, type ReactElement } from 'react';
 
 import { db } from '@/offline/db';
 import { saveDebtPaymentLocal } from '@/offline/actions';
+import { pushOutbox } from '@/offline/sync';
 import { useSync } from '@/offline/useSync';
 import { debtsApi } from '@/shared/api/debts';
 import { AmountInput } from '@/shared/components/AmountInput';
@@ -95,8 +96,10 @@ export function DebtCollectPage(): ReactElement {
       });
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['debts', 'my', 'by-client'] });
       setSaved(true);
+      void pushOutbox().finally(() => {
+        void qc.invalidateQueries({ queryKey: ['debts', 'my', 'by-client'] });
+      });
     },
   });
 
@@ -138,6 +141,7 @@ export function DebtCollectPage(): ReactElement {
   });
 
   function close(): void {
+    mutation.reset();
     setSelected(null);
     setAmount('');
     setSaved(false);
@@ -173,7 +177,7 @@ export function DebtCollectPage(): ReactElement {
               <button
                 onClick={() => {
                   setSelected(d);
-                  setAmount(String(Math.round(Number(d.remaining) || 0)));
+                  setAmount(String(Math.floor(Number(d.remaining) || 0)));
                 }}
                 className="flex w-full items-center justify-between rounded-xl bg-white p-3 text-left shadow-sm active:scale-[0.99] dark:bg-gray-900"
               >

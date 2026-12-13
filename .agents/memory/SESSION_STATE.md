@@ -407,11 +407,16 @@
     - `ClientAdmin` da `readonly_fields = ("current_debt",)` olib tashlandi, `list_editable = ("current_debt",)` hamda manfiy qiymatni bloklovchi `ClientAdminForm.clean_current_debt` qo‘shildi; boshqa maydonlar saqlanganda parallel sotuv/to‘lovdan kelgan `current_debt` ustiga yozilib ketmasligi ta’minlandi.
     - **Verifikatsiya:** `test_clients.py` ga `test_django_admin_can_adjust_client_current_debt` qo‘shildi; `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), `pytest backend/tests/test_clients.py backend/tests/test_sales.py backend/tests/test_finance.py` (`75 passed in 11.28s`).
 
+60. **Mobil Qarz To‘lovida PostgreSQL «Ichki xatolik», Kesh Yangilanishi va Summa Tuzatildi (`debt.py`, `MyClientsPage.tsx`, `DebtCollectPage.tsx`, `sync.ts`):**
+    - `collect_debt_payment` da `Debt.objects.select_for_update().select_related("sale", "sale__order")` nullable FK outer join bilan PostgreSQL `NotSupportedError` berib `bulk-sync` da `"Ichki xatolik"` chiqarayotgani tuzatildi: `Debt` avval `select_for_update().get(...)` bilan qulflanadi, `Sale`/`Order` faqat `_off_route` holatida alohida o‘qiladi.
+    - `MyClientsPage.tsx` (`collectMut.onSuccess`, `Math.floor(totalClientDebt)`), `DebtCollectPage.tsx` (`mutation.reset()`, `mutation.onSuccess`, `Math.floor`), va `offline/sync.ts` (`activePush` umumiy promise) yangilandi: kasrli qarzlarda tugma bloklanmaydi, onlayn to‘lovdan so‘ng `pushOutbox()` tugashi bilan mijoz qarzi darhol qayta yuklanadi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
+    - **Verifikatsiya:** `test_collect_debt_payment_avoids_outer_join_on_select_for_update` qo‘shildi; to‘liq `.venv/bin/pytest backend/` (**719 passed in 48.97s**), `ruff` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), `sync-frontend.sh --check` (`OK`), `docker compose build` (`web`, `api`, `worker`, `beat`, `nginx` — 5/5 tasvir hamda `tsc -b && vite build` OK).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`718` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`719` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `293` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `293` test)
 - **Deploy hujjati:** `replica/deploy.md`

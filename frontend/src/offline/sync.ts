@@ -37,7 +37,7 @@ interface BulkSyncResult {
   server_time: string;
 }
 
-let syncing = false;
+let activePush: Promise<{ sent: number; failed: number }> | null = null;
 
 /** Katalog + mijoz + mashina qoldig'ini serverdan lokal bazaga tortadi. */
 export async function pullReferenceData(): Promise<void> {
@@ -215,47 +215,49 @@ async function sendChunk(ops: OutboxOp[]): Promise<{ sent: number; failed: numbe
 }
 
 async function _pushOutboxLocked(): Promise<{ sent: number; failed: number }> {
-  if (syncing || !navigator.onLine) return { sent: 0, failed: 0 };
-  syncing = true;
+  if (!navigator.onLine) return { sent: 0, failed: 0 };
   let sent = 0;
   let failed = 0;
-  try {
-    // Hech qaysi tab yuborish qilmayapti — qolgan SENDING'lar oldingi sessiyadan yetim
-    await recoverOrphanedSending();
-    const ops = await dueOps();
-    for (let i = 0; i < ops.length; i += SYNC_CHUNK) {
-      const chunk = ops.slice(i, i + SYNC_CHUNK);
-      try {
-        const r = await sendChunk(chunk);
-        sent += r.sent;
-        failed += r.failed;
-      } catch (err) {
-        // Tarmoq/5xx/javob-shakli xatosi — urinish sifatida hisoblanadi, shunda
-        // backoff va "3+ urinish" ogohlantirishi ishlaydi (audit FE-105).
-        // FIFO: keyingi paketlarni bu safar yubormaymiz.
-        console.warn('[pushOutbox]', err);
-        await markChunkFailed(chunk, err);
-        failed += chunk.length;
-        break;
-      }
+  // Hech qaysi tab yuborish qilmayapti — qolgan SENDING'lar oldingi sessiyadan yetim
+  await recoverOrphanedSending();
+  const ops = await dueOps();
+  for (let i = 0; i < ops.length; i += SYNC_CHUNK) {
+    const chunk = ops.slice(i, i + SYNC_CHUNK);
+    try {
+      const r = await sendChunk(chunk);
+      sent += r.sent;
+      failed += r.failed;
+    } catch (err) {
+      // Tarmoq/5xx/javob-shakli xatosi — urinish sifatida hisoblanadi, shunda
+      // backoff va "3+ urinish" ogohlantirishi ishlaydi (audit FE-105).
+      // FIFO: keyingi paketlarni bu safar yubormaymiz.
+      console.warn('[pushOutbox]', err);
+      await markChunkFailed(chunk, err);
+      failed += chunk.length;
+      break;
     }
-    return { sent, failed };
-  } finally {
-    syncing = false;
   }
+  return { sent, failed };
 }
 
 /** Outbox'ni serverga yuboradi. Onlayn bo'lganda chaqiriladi (tablararo qulf bilan). */
 export async function pushOutbox(): Promise<{ sent: number; failed: number }> {
-  if (syncing || !navigator.onLine) return { sent: 0, failed: 0 };
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    return navigator.locks.request(
-      'meyfu-outbox-sync',
-      { ifAvailable: true },
-      async (lock) => (lock ? _pushOutboxLocked() : { sent: 0, failed: 0 }),
-    );
-  }
-  return _pushOutboxLocked();
+  if (!navigator.onLine) return { sent: 0, failed: 0 };
+  if (activePush) return activePush;
+  const run = async (): Promise<{ sent: number; failed: number }> => {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      return navigator.locks.request(
+        'meyfu-outbox-sync',
+        { ifAvailable: true },
+        async (lock) => (lock ? _pushOutboxLocked() : { sent: 0, failed: 0 }),
+      );
+    }
+    return _pushOutboxLocked();
+  };
+  activePush = run().finally(() => {
+    activePush = null;
+  });
+  return activePush;
 }
 
 export async function fullSync(): Promise<void> {

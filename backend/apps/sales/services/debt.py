@@ -20,7 +20,7 @@ from apps.wallet.constants import TransactionType
 from apps.wallet.services import reverse_reference, wallet_apply
 
 from ..constants import DEBT_PAYMENT_TYPES, PaymentType
-from ..models import Debt, DebtPayment
+from ..models import Debt, DebtPayment, Sale
 from .sale import _off_route, ensure_client_in_scope
 
 _ZERO = Decimal("0")
@@ -78,17 +78,24 @@ def collect_debt_payment(
         )
 
     ensure_client_in_scope(collected_by, debt.client)
-    debt = Debt.objects.select_for_update().select_related("sale", "sale__order").get(pk=debt.pk)
+    # PostgreSQL `FOR UPDATE` nullable FK (sale / sale__order) outer join bilan
+    # birga ishlatsa NotSupportedError beradi — avval faqat Debt ni qulflaymiz.
+    debt = Debt.objects.select_for_update().get(pk=debt.pk)
     if _off_route(collected_by, debt.client):
+        sale = (
+            Sale.objects.select_related("order").filter(pk=debt.sale_id).first()
+            if debt.sale_id is not None
+            else None
+        )
         own_sale_debt = (
-            debt.sale_id is not None
+            sale is not None
             and (
-                debt.sale.distributor_id == collected_by.id
+                sale.distributor_id == collected_by.id
                 or (
-                    debt.sale.order_id is not None
+                    sale.order_id is not None
                     and (
-                        debt.sale.order.assigned_to_id == collected_by.id
-                        or debt.sale.order.taken_by_id == collected_by.id
+                        sale.order.assigned_to_id == collected_by.id
+                        or sale.order.taken_by_id == collected_by.id
                     )
                 )
             )

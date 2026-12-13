@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { saveDebtPaymentLocal } from '@/offline/actions';
 import { db } from '@/offline/db';
+import { pushOutbox } from '@/offline/sync';
 import { useSync } from '@/offline/useSync';
 import { clientsApi } from '@/shared/api/clients';
 import { extractApiError } from '@/shared/api/client';
@@ -114,7 +115,7 @@ export function MyClientsPage(): ReactElement {
 
   useEffect(() => {
     if (collectClient && totalClientDebt > 0 && payInitializedFor !== collectClient.id) {
-      setPayAmount(String(Math.round(totalClientDebt)));
+      setPayAmount(String(Math.floor(totalClientDebt)));
       setPayInitializedFor(collectClient.id);
     }
   }, [collectClient, totalClientDebt, payInitializedFor]);
@@ -131,9 +132,11 @@ export function MyClientsPage(): ReactElement {
       });
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['clients'] });
-      void qc.invalidateQueries({ queryKey: ['debts'] });
       setPaySaved(true);
+      void pushOutbox().finally(() => {
+        void qc.invalidateQueries({ queryKey: ['clients'] });
+        void qc.invalidateQueries({ queryKey: ['debts'] });
+      });
     },
   });
 
