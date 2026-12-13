@@ -334,21 +334,12 @@ def create_sale(
 
     # to'lov / qarz taqsimoti (avval mijozning oldindan bergan avansidan yechildi)
     total = sale.total_amount
-    if not conflict:
-        client = Client.objects.select_for_update().get(pk=client.pk)
-        advance_used = min(max(_ZERO, client.advance_balance), total)
-    else:
-        advance_used = _ZERO
-    remaining_total = max(_ZERO, total - advance_used)
-
-    if payment_type == PaymentType.DEBT:
-        sale.paid_amount = _ZERO
-    elif payment_type == PaymentType.MIXED:
-        sale.paid_amount = min(paid_amount or _ZERO, remaining_total)
-    else:
-        sale.paid_amount = remaining_total
+    client = Client.objects.select_for_update().get(pk=client.pk)
+    advance_used = min(max(_ZERO, client.advance_balance), total) if not conflict else _ZERO
     sale.advance_used = advance_used
-    sale.debt_amount = max(_ZERO, remaining_total - sale.paid_amount)
+    sale.paid_amount, sale.debt_amount = _split_payment(
+        payment_type, total, advance_used, paid_amount
+    )
 
     # 7.3 — qarz limiti
     if sale.debt_amount > _ZERO:
@@ -388,6 +379,19 @@ def create_sale(
         _notify_flagged(sale)
 
     return SaleResult(sale=sale, created=True, flags=sorted(set(flags)))
+
+
+def _split_payment(
+    payment_type: str, total: Decimal, advance_used: Decimal, paid_amount: Decimal | None
+) -> tuple[Decimal, Decimal]:
+    remaining_total = max(_ZERO, total - advance_used)
+    if payment_type == PaymentType.DEBT:
+        paid = _ZERO
+    elif payment_type == PaymentType.MIXED:
+        paid = min(paid_amount or _ZERO, remaining_total)
+    else:
+        paid = remaining_total
+    return paid, max(_ZERO, remaining_total - paid)
 
 
 def _apply_stock_and_debt(sale: Sale, lines: list[SaleLine], distributor, client) -> None:
@@ -674,7 +678,19 @@ def resolve_conflict(sale: Sale, *, accept: bool, user=None) -> Sale:
         van_apply(distributor=sale.distributor, product=line.product,
                   quantity=-line.quantity)
     sale.status = SaleStatus.FLAGGED if sale.flag_reason else SaleStatus.COMPLETED
-    sale.save(update_fields=["status", "updated_at"])
+    update_fields = ["status", "updated_at"]
+    client = Client.objects.select_for_update().get(pk=sale.client_id)
+    advance_used = min(max(_ZERO, client.advance_balance), sale.total_amount)
+    if advance_used > _ZERO and sale.advance_used == _ZERO:
+        sale.advance_used = advance_used
+        sale.paid_amount, sale.debt_amount = _split_payment(
+            sale.payment_type, sale.total_amount, advance_used, sale.paid_amount
+        )
+        update_fields.extend(["advance_used", "paid_amount", "debt_amount"])
+        Client.objects.filter(pk=client.pk).update(
+            advance_balance=F("advance_balance") - advance_used
+        )
+    sale.save(update_fields=update_fields)
     _apply_debt_only(sale)
     _apply_order_delivery(sale)
     return sale

@@ -26,6 +26,7 @@ export interface ReceiptDoc {
   paymentLabel?: string | undefined;
   lines: ReceiptLine[];
   total: number;
+  advanceUsed?: number | null | undefined;
   paid?: number | null | undefined;
   debt?: number | null | undefined;
   dueDate?: string | null | undefined;
@@ -160,6 +161,9 @@ function render(
 
   rule();
   row('JAMI', `${money(r.total)} so'm`, 9);
+  if (r.advanceUsed != null && r.advanceUsed > 0) {
+    row('Avansdan yechildi', money(r.advanceUsed));
+  }
   if (r.paid != null && r.paid > 0) row("To'landi", money(r.paid));
   if (r.debt != null && r.debt > 0) {
     row('Qarz', money(r.debt));

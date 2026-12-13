@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./sync', () => ({ pushOutbox: vi.fn(() => Promise.resolve()) }));
 
-import { saveOrderLocal, saveSaleReturnLocal } from './actions';
+import { saveOrderLocal, saveSaleLocal, saveSaleReturnLocal } from './actions';
 import { db } from './db';
 
 const LINE = { product: 'p1', product_name: 'Ariel 3kg', quantity: 2, price: 45000 };
@@ -74,5 +74,33 @@ describe('saveOrderLocal — qadoq va dona hisob-kitobi', () => {
       client: 'c1',
       items: [{ product: 'p1', quantity: '120', price: '25000' }],
     });
+  });
+});
+
+describe('saveSaleLocal — lokal avans qoldig‘ini kamaytirish', () => {
+  it('sotuv saqlanganda lokal mijoz avansidan yechadi', async () => {
+    await db.clients.clear();
+    await db.clients.put({
+      id: 'c1',
+      name: 'Do‘kon',
+      owner_name: '',
+      phone: '',
+      address: '',
+      route: null,
+      debt_limit: '0',
+      current_debt: '0',
+      advance_balance: '100000.00',
+      is_blocked: false,
+    });
+
+    await saveSaleLocal({
+      client: 'c1',
+      client_name: 'Do‘kon',
+      payment_type: 'NAQD',
+      lines: [LINE], // 2 * 45000 = 90000
+    });
+
+    const updated = await db.clients.get('c1');
+    expect(updated?.advance_balance).toBe('10000.00');
   });
 });

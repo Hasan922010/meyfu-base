@@ -356,10 +356,14 @@ function FulfillScreen({
   const coordsForSave = usePrefetchedCoords(true);
   const [done, setDone] = useState<boolean>(false);
 
+  const clientRow = useLiveQuery(() => db.clients.get(order.client), [order.client]);
   const total = order.items.reduce(
     (s, it) => s + Number(qtys[it.id] || 0) * Number(it.price),
     0,
   );
+  const clientAdvance = Math.max(0, Number(clientRow?.advance_balance ?? 0));
+  const advanceUsed = Math.min(clientAdvance, total);
+  const payable = Math.max(0, total - advanceUsed);
 
   async function save(paymentType: PayType): Promise<void> {
     setSaving(true);
@@ -376,13 +380,14 @@ function FulfillScreen({
       if (lines.length === 0) return;
       await fulfillOrderLocal({
         order: order.id,
+        client: order.client,
         client_name: order.client_name,
         payment_type: paymentType,
         due_date: paymentType === 'QARZ' ? due : null,
         lines,
         ...(coords ?? {}),
       });
-      const paid = paymentType === 'QARZ' ? 0 : total;
+      const paid = paymentType === 'QARZ' ? 0 : payable;
       setReceipt({
         kind: 'sale',
         numberOrRef: order.number,
@@ -402,8 +407,9 @@ function FulfillScreen({
           };
         }),
         total,
+        ...(advanceUsed > 0 ? { advanceUsed } : {}),
         paid,
-        debt: Math.max(0, total - paid),
+        debt: Math.max(0, payable - paid),
         dueDate: paymentType === 'QARZ' ? due : null,
       });
       setDone(true);
@@ -526,9 +532,17 @@ function FulfillScreen({
         })}
       </ul>
 
-      <div className="card-minimal flex items-center justify-between">
-        <span className="text-sm font-medium text-gray-500">Topshiriladigan jami</span>
-        <span className="text-xl font-extrabold text-gray-900 dark:text-gray-100">{money(total)}</span>
+      <div className="card-minimal space-y-1">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-gray-500">Topshiriladigan jami</span>
+          <span className="text-xl font-extrabold text-gray-900 dark:text-gray-100">{money(total)}</span>
+        </div>
+        {advanceUsed > 0 && (
+          <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            <span>Avansdan yechildi: -{money(advanceUsed)}</span>
+            <span>Qoldi: {money(payable)}</span>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-2.5 pt-1">
@@ -537,7 +551,7 @@ function FulfillScreen({
           disabled={saving || total <= 0}
           onClick={() => void save('NAQD')}
         >
-          <Banknote size={20} aria-hidden /> Naqd pul · {money(total)}
+          <Banknote size={20} aria-hidden /> Naqd pul · {money(payable)}
         </button>
         <button
           className="btn min-h-[50px] flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow-sm active:scale-[0.98] transition"

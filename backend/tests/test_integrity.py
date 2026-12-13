@@ -155,3 +155,27 @@ def test_system_status_fast_mode_skips_celery_ping(manager_api, monkeypatch):
 
     assert resp.status_code == 200
     assert resp.data["data"]["health"]["checks"]["celery"]["ok"] is None
+
+
+@pytest.mark.django_db
+def test_client_advance_drift_detected_and_fixed(van_stocked):
+    from apps.clients.models import Client
+    from apps.clients.services import record_client_advance
+
+    client_obj = van_stocked["client"]
+    dist = van_stocked["distributor"]
+    record_client_advance(
+        client=client_obj, amount=Decimal("75000"), payment_type="NAQD", user=dist
+    )
+    Client.objects.filter(pk=client_obj.pk).update(advance_balance=Decimal("10000"))
+
+    result = run_integrity_check()
+    assert result["ok"] is False
+    adv = [m for m in result["mismatches"] if m["kind"] == "client_advance"]
+    assert len(adv) == 1
+    assert adv[0]["stored"] == "10000.00"
+    assert adv[0]["ledger"] == "75000.00"
+
+    call_command("check_integrity", "--fix", stdout=StringIO())
+    client_obj.refresh_from_db()
+    assert client_obj.advance_balance == Decimal("75000.00")

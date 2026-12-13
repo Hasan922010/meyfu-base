@@ -204,6 +204,36 @@ def _client_debt_mismatches() -> list[dict]:
     return out
 
 
+def _client_advance_mismatches() -> list[dict]:
+    """Client.advance_balance == SUM(ClientAdvance.amount) - SUM(Sale.advance_used)."""
+    from apps.clients.models import Client, ClientAdvance
+    from apps.sales.models import Sale
+
+    in_map = {
+        r["client_id"]: r["s"] or _ZERO
+        for r in ClientAdvance.objects.values("client_id").annotate(s=Sum("amount"))
+    }
+    used_map = {
+        r["client_id"]: r["s"] or _ZERO
+        for r in Sale.objects.filter(status__in=["COMPLETED", "FLAGGED"])
+        .values("client_id")
+        .annotate(s=Sum("advance_used"))
+    }
+    out: list[dict] = []
+    for c in Client.objects.all():
+        ledger = max(_ZERO, in_map.get(c.id, _ZERO) - used_map.get(c.id, _ZERO))
+        if c.advance_balance != ledger:
+            out.append({
+                "kind": "client_advance",
+                "id": str(c.id),
+                "label": f"Mijoz avansi · {c.name}",
+                "stored": _q(c.advance_balance, _CENT),
+                "ledger": _q(ledger, _CENT),
+                "diff": _q(c.advance_balance - ledger, _CENT),
+            })
+    return out
+
+
 def _order_mismatches() -> list[dict]:
     """Order.total_amount == SUM(items.amount) (v4 T1, CLAUDE.md 5.2)."""
     from apps.orders.models import Order
@@ -243,6 +273,7 @@ def run_integrity_check() -> dict:
         + _cash_mismatches()
         + _supplier_mismatches()
         + _client_debt_mismatches()
+        + _client_advance_mismatches()
         + _order_mismatches()
     )
     return {
@@ -269,6 +300,7 @@ _FIX_TARGETS = {
     "cash_account": ("apps.finance.models", "CashAccount", "balance"),
     "supplier": ("apps.warehouse.models", "Supplier", "balance"),
     "client_debt": ("apps.clients.models", "Client", "current_debt"),
+    "client_advance": ("apps.clients.models", "Client", "advance_balance"),
     "order_total": ("apps.orders.models", "Order", "total_amount"),
 }
 

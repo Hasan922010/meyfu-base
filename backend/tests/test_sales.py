@@ -1239,4 +1239,47 @@ def test_debts_by_client_sql_pagination_ordering_and_filters(manager_api, van_st
     assert [r["client_name"] for r in paid_only.data["data"]["results"]] == ["Paid Shop"]
 
 
+@pytest.mark.django_db
+def test_resolve_conflict_deducts_client_advance(van_stocked):
+    """CONFLICT sotuv qabul qilinganda mijozning mavjud avansidan yechiladi."""
+    from decimal import Decimal
+
+    from apps.clients.services import record_client_advance
+    from apps.sales.constants import PaymentType, SaleStatus
+    from apps.sales.services.sale import SaleLine, create_sale, resolve_conflict
+    from apps.warehouse.services.van import van_apply
+
+    client, product = van_stocked["client"], van_stocked["product"]
+    product.refresh_from_db()
+    dist = van_stocked["distributor"]
+
+    record_client_advance(
+        client=client, amount=Decimal("100000"), payment_type="NAQD", user=dist
+    )
+
+    # Mashinada 10 dona qoldirib, 12 dona sotamiz -> offline sotuv CONFLICT (avval avans yechilmaydi)
+    van_apply(distributor=dist, product=product, quantity=Decimal("-490"))
+    res = create_sale(
+        distributor=dist,
+        client=client,
+        payment_type=PaymentType.DEBT,
+        lines=[SaleLine(product=product, quantity=Decimal("12"), price=Decimal("25000"))],
+        strict=False,
+    )
+    assert res.sale.status == SaleStatus.CONFLICT
+    assert res.sale.advance_used == Decimal("0")
+    client.refresh_from_db()
+    assert client.advance_balance == Decimal("100000.00")
+
+    # Mashina to'ldirilgach admin ziddiyatni qabul qiladi -> 100 000 avans + 200 000 qarz
+    van_apply(distributor=dist, product=product, quantity=Decimal("20"))
+    resolved = resolve_conflict(res.sale, accept=True, user=dist)
+    assert resolved.advance_used == Decimal("100000.00")
+    assert resolved.debt_amount == Decimal("200000.00")
+    client.refresh_from_db()
+    assert client.advance_balance == Decimal("0.00")
+    assert client.current_debt == Decimal("200000.00")
+
+
+
 

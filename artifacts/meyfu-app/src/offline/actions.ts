@@ -42,7 +42,7 @@ export async function saveSaleLocal(input: LocalSaleInput): Promise<string> {
   const total = input.lines.reduce((s, l) => s + l.quantity * l.price, 0);
 
   // Navbat yozuvi va lokal qoldiq — bitta tranzaksiya: yarmi yozilib qolmasin (FE-114)
-  const uuid = await db.transaction('rw', db.outbox, db.van_stock, async () => {
+  const uuid = await db.transaction('rw', db.outbox, db.van_stock, db.clients, async () => {
     const id = await enqueue(
       'sale',
       {
@@ -74,6 +74,13 @@ export async function saveSaleLocal(input: LocalSaleInput): Promise<string> {
           quantity: Math.max(0, vs.quantity - line.quantity),
         });
       }
+    }
+    const clientRow = await db.clients.get(input.client);
+    if (clientRow && total > 0 && Number(clientRow.advance_balance || 0) > 0) {
+      const adv = Number(clientRow.advance_balance || 0);
+      await db.clients.update(input.client, {
+        advance_balance: Math.max(0, adv - Math.min(adv, total)).toFixed(2),
+      });
     }
     return id;
   });
@@ -215,7 +222,7 @@ export async function saveSaleReturnLocal(input: {
 }): Promise<string> {
   const total = input.lines.reduce((s, l) => s + l.quantity * l.price, 0);
   // Navbat yozuvi va lokal qoldiq — bitta tranzaksiya: yarmi yozilib qolmasin (FE-114)
-  const uuid = await db.transaction('rw', db.outbox, db.van_stock, async () => {
+  const uuid = await db.transaction('rw', db.outbox, db.van_stock, db.clients, async () => {
     const id = await enqueue(
       'sale_return',
       {
@@ -312,6 +319,7 @@ export async function saveOrderLocal(input: {
  */
 export async function fulfillOrderLocal(input: {
   order: string;
+  client?: string | undefined;
   client_name: string;
   payment_type: 'NAQD' | 'PLASTIK' | 'OTKAZMA' | 'QARZ' | 'ARALASH';
   paid_amount?: number;
@@ -328,7 +336,7 @@ export async function fulfillOrderLocal(input: {
   const needsDue =
     input.payment_type === 'QARZ' || input.payment_type === 'ARALASH';
   // Navbat yozuvi va lokal qoldiq — bitta tranzaksiya: yarmi yozilib qolmasin (FE-114)
-  const uuid = await db.transaction('rw', db.outbox, db.van_stock, async () => {
+  const uuid = await db.transaction('rw', db.outbox, db.van_stock, db.clients, async () => {
     const id = await enqueue(
       'order_fulfill',
       {
@@ -358,6 +366,15 @@ export async function fulfillOrderLocal(input: {
       if (vs) {
         await db.van_stock.update(line.product, {
           quantity: Math.max(0, vs.quantity - line.delivered_quantity),
+        });
+      }
+    }
+    if (input.client && total > 0) {
+      const clientRow = await db.clients.get(input.client);
+      if (clientRow && Number(clientRow.advance_balance || 0) > 0) {
+        const adv = Number(clientRow.advance_balance || 0);
+        await db.clients.update(input.client, {
+          advance_balance: Math.max(0, adv - Math.min(adv, total)).toFixed(2),
         });
       }
     }

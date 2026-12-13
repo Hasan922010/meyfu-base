@@ -347,13 +347,21 @@
     - `docker/nginx/nginx.conf`: Barcha 5 ta blokdagi `Referrer-Policy "same-origin"` -> `"strict-origin-when-cross-origin"` ga o‘zgartirildi, shunda `https://tile.openstreetmap.org` ga ketadigan xarita so‘rovlarida domen `Referer` yuboriladi.
     - `backend/tests/test_deploy_config.py`: `test_nginx_referrer_policy_allows_external_map_tiles` qo‘shildi (`27/27 passed`, `ruff` 0 xato).
 
+52. **Mijoz Avans Balansi (`advance_balance`) — Mobil Sotuv, Buyurtma Topshirish, `resolve_conflict` va `check_integrity` To‘liq Tuzatildi:**
+    - **Backend (`backend/apps/sales/services/sale.py`, `backend/apps/core/services/integrity.py`):**
+      - `_split_payment` ajratilib, `resolve_conflict(..., accept=True)` ham `create_sale` kabi locked `Client.advance_balance` dan `advance_used` yechadigan hamda `paid_amount`/`debt_amount` ni qayta hisoblaydigan qilindi; `create_sale` ichida `CONFLICT` holatda ham mijoz qatori `select_for_update()` bilan bazadan yangilanadigan qilindi.
+      - `integrity.py`: `_client_advance_mismatches()` (`SUM(ClientAdvance) - SUM(Sale.advance_used)`) hamda `--fix` uchun `_FIX_TARGETS["client_advance"]` qo‘shildi.
+    - **Frontend & Offline (`actions.ts`, `NewSalePage.tsx`, `MyOrdersPage.tsx`, `receiptPdf.ts`, `escpos.ts`, `SalesPage.tsx`):**
+      - `saveSaleLocal` va `fulfillOrderLocal` Dexie tranzaksiyasida lokal `db.clients.advance_balance` ni ham kamaytiradigan qilindi; `NewSalePage` va `MyOrdersPage` (`FulfillScreen`) `advanceUsed`/`payable` hisob-kitobi, `ARALASH` qarz validatsiyasi, UI ko‘rsatkichlari va `ReceiptDoc` (`Avansdan yechildi` qatori) qo‘shildi; admin `SalesPage.tsx` da `advance_used > 0` holati ko‘rsatildi.
+    - **Verifikatsiya:** `pytest` (`711` test yig‘ildi va 100% o‘tdi), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `291` test), `vite build` (`OK`), `sync-frontend.sh --sync & --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`709` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `289` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `289` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`711` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `291` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `291` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

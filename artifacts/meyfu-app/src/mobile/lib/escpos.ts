@@ -139,6 +139,9 @@ export function encodeReceipt(
   b.text(rule).bold(true).big(true).text(twoColumns('JAMI', formatSum(doc.total), width / 2));
   b.big(false).bold(false);
   if (doc.paymentLabel) b.text(twoColumns("To'lov", doc.paymentLabel, width));
+  if (doc.advanceUsed != null && doc.advanceUsed > 0) {
+    b.text(twoColumns('Avansdan', formatSum(doc.advanceUsed), width));
+  }
   if (doc.paid != null) b.text(twoColumns("To'landi", formatSum(doc.paid), width));
   if (doc.debt != null && doc.debt > 0) {
     b.text(twoColumns('Qarz', formatSum(doc.debt), width));

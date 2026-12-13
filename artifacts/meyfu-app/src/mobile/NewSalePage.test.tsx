@@ -201,4 +201,14 @@ describe('NewSalePage — Mobil Sotuv va Ergonomik To‘lov Oqimi', () => {
       is_bonus: true,
     });
   });
+
+  it('avansli mijozda Naqd tugmasi va aralash qarz qismi avansni ayirib ko‘rsatadi', async () => {
+    await db.clients.update('c1', { advance_balance: '100000' });
+
+    renderWithClient(<NewSalePage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Guliston Savdo Do‘koni/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Toza Gel 1L — 1 ta qo'shish/ }));
+
+    expect(screen.getByRole('button', { name: /Naqd · 140 000/ })).toBeInTheDocument();
+  });
 });

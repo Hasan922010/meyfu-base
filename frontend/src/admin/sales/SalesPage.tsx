@@ -172,7 +172,14 @@ export function SalesPage(): ReactElement {
                   <td className="p-3">{s.client_name}</td>
                   <td className="p-3">{s.distributor_name}</td>
                   <td className="p-3">{s.payment_type_display}</td>
-                  <td className="p-3 text-right">{money(s.total_amount)}</td>
+                  <td className="p-3 text-right">
+                    {money(s.total_amount)}
+                    {Number(s.advance_used ?? 0) > 0 && (
+                      <span className="block text-[11px] text-emerald-700 dark:text-emerald-400">
+                        Avans: {money(s.advance_used)}
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3 text-right">
                     {Number(s.debt_amount) > 0 ? money(s.debt_amount) : '—'}
                   </td>

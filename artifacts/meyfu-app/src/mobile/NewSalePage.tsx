@@ -122,6 +122,9 @@ export function NewSalePage(): ReactElement {
     () => cart.reduce((s, l) => s + l.quantity * l.price, 0),
     [cart],
   );
+  const clientAdvance = Math.max(0, Number(client?.advance_balance ?? 0));
+  const advanceUsed = Math.min(clientAdvance, total);
+  const payable = Math.max(0, total - advanceUsed);
 
   const filteredClients = useMemo(() => {
     const searchNeedle = clientSearch.trim().toLowerCase();
@@ -216,8 +219,8 @@ export function NewSalePage(): ReactElement {
         paymentType === 'QARZ'
           ? 0
           : paymentType === 'ARALASH'
-            ? (opts?.paidAmount ?? 0)
-            : total;
+            ? Math.min(opts?.paidAmount ?? 0, payable)
+            : payable;
       setReceipt({
         kind: 'sale',
         numberOrRef: uuid.slice(0, 8).toUpperCase(),
@@ -244,8 +247,9 @@ export function NewSalePage(): ReactElement {
           })),
         ],
         total,
+        ...(advanceUsed > 0 ? { advanceUsed } : {}),
         paid,
-        debt: Math.max(0, total - paid),
+        debt: Math.max(0, payable - paid),
         dueDate: due,
       });
       setStep('done');
@@ -475,6 +479,11 @@ export function NewSalePage(): ReactElement {
               <div>
                 <span className="text-xs text-gray-500 block">Jami summa</span>
                 <span className="text-lg font-extrabold text-gray-900 dark:text-gray-100">{money(total)}</span>
+                {advanceUsed > 0 && (
+                  <span className="block text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    Avans: -{money(advanceUsed)} → To&apos;lash: {money(payable)}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
@@ -493,7 +502,7 @@ export function NewSalePage(): ReactElement {
                 disabled={saving || cart.length === 0}
                 onClick={() => void save('NAQD')}
               >
-                <Banknote size={20} aria-hidden /> Naqd · {money(total)}
+                <Banknote size={20} aria-hidden /> Naqd · {money(payable)}
               </button>
               <button
                 className="btn min-h-[48px] px-4 font-semibold border border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 active:scale-[0.98] transition"
@@ -513,6 +522,11 @@ export function NewSalePage(): ReactElement {
           <div className="card-minimal text-center py-6 space-y-1">
             <div className="text-sm font-medium text-gray-500">{client?.name}</div>
             <div className="text-3xl font-black text-gray-900 dark:text-gray-100">{money(total)}</div>
+            {advanceUsed > 0 && (
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                Avansdan: -{money(advanceUsed)} · Qolgan to&apos;lov: {money(payable)}
+              </div>
+            )}
             <div className="text-xs text-gray-400 font-medium">
               {itemCount} dona tovar
               {totalBonusQty > 0 && ` (+${totalBonusQty} ta bepul aksiya bonusi)`}
@@ -611,7 +625,7 @@ export function NewSalePage(): ReactElement {
                   <div className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                     Qarzga qoladigan qism:{' '}
                     <span className="font-bold text-amber-600">
-                      {money(Math.max(0, total - Number(cashPart || 0)))}
+                      {money(Math.max(0, payable - Number(cashPart || 0)))}
                     </span>
                   </div>
                 </div>
@@ -653,7 +667,7 @@ export function NewSalePage(): ReactElement {
                 disabled={
                   saving ||
                   (payMode === 'ARALASH' &&
-                    (Number(cashPart) <= 0 || Number(cashPart) >= total))
+                    (Number(cashPart) <= 0 || Number(cashPart) >= payable))
                 }
                 onClick={() =>
                   void save(payMode, {
