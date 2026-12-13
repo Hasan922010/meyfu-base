@@ -455,21 +455,18 @@ class ClientViewSet(BaseModelViewSet):
     def opening_balance(self, request: Request) -> Response:
         from apps.sales.serializers import DebtSerializer
         from apps.sales.services.debt import create_opening_debt
-        from apps.sales.services.sale import ensure_client_in_scope
+        from apps.sales.services.sale import ensure_client_accessible
 
         s = ClientOpeningDebtSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         data = s.validated_data
-        ensure_client_in_scope(request.user, data["client"])
         role = getattr(request.user, "role", None)
-        if is_client_off_route(
-            request.user, data["client"], require_owner_if_unassigned=(role != Role.WAREHOUSE)
-        ):
-            raise BusinessError(
-                message="Bu mijoz sizning mijozingiz yoki marshrutingizda emas.",
-                code="CLIENT_NOT_ON_ROUTE",
-                status_code=403,
-            )
+        ensure_client_accessible(
+            request.user,
+            data["client"],
+            require_owner_if_unassigned=(role != Role.WAREHOUSE),
+            status_code=403,
+        )
         debt = create_opening_debt(
             client=data["client"], amount=data["amount"],
             note=data.get("note", ""), user=request.user,
@@ -579,17 +576,15 @@ class ClientVisitViewSet(
     def perform_create(self, serializer: ClientVisitSerializer) -> None:
         client = serializer.validated_data["client"]
         user = self.request.user
-        from apps.sales.services.sale import ensure_client_in_scope
-        ensure_client_in_scope(user, client)
+        from apps.sales.services.sale import ensure_client_accessible
+
         role = getattr(user, "role", None)
-        if is_client_off_route(
-            user, client, require_owner_if_unassigned=(role != Role.WAREHOUSE)
-        ):
-            raise BusinessError(
-                message="Bu mijoz sizning mijozingiz yoki marshrutingizda emas.",
-                code="CLIENT_NOT_ON_ROUTE",
-                status_code=403,
-            )
+        ensure_client_accessible(
+            user,
+            client,
+            require_owner_if_unassigned=(role != Role.WAREHOUSE),
+            status_code=403,
+        )
         serializer.save(
             distributor=user,
             created_by=user,

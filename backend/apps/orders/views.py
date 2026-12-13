@@ -117,19 +117,6 @@ class OrderViewSet(BaseModelViewSet):
             raise BusinessError(
                 message="Mijoz topilmadi.", code="NOT_FOUND", status_code=404
             )
-        # Zakaz oluvchi va tarqatuvchi faqat o'z mijozi/marshruti uchun buyurtma oladi
-        from apps.clients.models import is_client_off_route
-        from apps.sales.services.sale import ensure_client_in_scope
-
-        ensure_client_in_scope(request.user, client)
-        if is_client_off_route(
-            request.user, client, require_owner_if_unassigned=is_order_taker(request.user)
-        ):
-            raise BusinessError(
-                message=f"«{client.name}» sizning mijozingiz yoki marshrutingizda emas.",
-                code="CLIENT_NOT_ON_ROUTE",
-                details={"client_id": str(client.id)},
-            )
         taken_by = request.user
         if data.get("taken_by") and not _is_field_staff(request.user):
             taken_by = User.objects.filter(pk=data["taken_by"]).first()

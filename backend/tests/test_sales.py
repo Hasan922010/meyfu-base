@@ -512,6 +512,64 @@ def test_bulk_sync_visit_enforces_scope_and_ownership(auth_api, van_stocked, rou
 
 
 @pytest.mark.django_db
+def test_bulk_sync_off_route_debt_payment_and_return_not_dropped(
+    auth_api, van_stocked, routed_clients
+):
+    """Offline bulk-sync da marshrut o'zgargan bo'lsa ham qarz to'lovi va qaytarish qabul qilinadi."""
+    from apps.core.models import AuditLog
+    from apps.sales.models import Sale, SaleItem
+
+    other_client = routed_clients["other_client"]
+    other_dist = routed_clients["other_distributor"]
+    product = van_stocked["product"]
+    # Mijozda oldinroq boshqa sotuv + qarz bo'lgan deb faraz qilamiz
+    sale = Sale.objects.create(
+        number="SOT-OFF-1",
+        date="2026-12-13",
+        distributor=other_dist,
+        client=other_client,
+        payment_type="QARZ",
+        total_amount=Decimal("50000"),
+        debt_amount=Decimal("50000"),
+        status="COMPLETED",
+        is_synced=True,
+    )
+    SaleItem.objects.create(
+        sale=sale, product=product, quantity=Decimal("2"), price=Decimal("25000"),
+        cost_price=Decimal("20000"), amount=Decimal("50000"),
+    )
+    debt = Debt.objects.create(
+        client=other_client, sale=sale, amount=Decimal("50000"),
+        remaining=Decimal("50000"), created_by=other_dist,
+    )
+
+    ops = [
+        {
+            "type": "debt_payment",
+            "client_uuid": str(uuid.uuid4()),
+            "payload": {"debt": str(debt.id), "amount": "20000", "payment_type": "NAQD"},
+        },
+        {
+            "type": "sale_return",
+            "client_uuid": str(uuid.uuid4()),
+            "payload": {
+                "client": str(other_client.id),
+                "reason": "MUDDAT",
+                "restock": True,
+                "items": [{"product": str(product.id), "quantity": "1", "price": "25000"}],
+            },
+        },
+    ]
+    resp = auth_api.post("/api/v1/sales/bulk-sync/", {"operations": ops}, format="json")
+    assert resp.status_code == 200, resp.data
+    results = resp.data["data"]["results"]
+    assert results[0]["status"] == "SENT", results
+    assert results[1]["status"] == "SENT", results
+    assert AuditLog.objects.filter(action="debt_payment.off_route_sync").exists()
+    assert AuditLog.objects.filter(action="sale_return.off_route_sync").exists()
+
+
+@pytest.mark.django_db
 def test_debts_and_payments_expose_and_search_by_client_phone(
     auth_api, manager_api, van_stocked, routed_clients
 ):

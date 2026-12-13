@@ -1174,3 +1174,156 @@ def test_give_order_on_debt_ignores_route_check_on_confirmed_loading(
     client.refresh_from_db()
     assert client.current_debt == Decimal("50000.00")
 
+    from apps.core.models import AuditLog
+    from apps.notifications.models import Notification
+
+    assert AuditLog.objects.filter(
+        action="order.given_on_debt_loaded", object_id=str(order.id)
+    ).exists()
+    assert Notification.objects.filter(
+        user=routed_clients["other_distributor"], type="order.delivered"
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_fulfill_order_ignores_route_check_for_assigned_driver(
+    van_stocked, routed_clients, manager
+):
+    """Yetkazishim (fulfill) bosilganda boshqa marshrut haydovchisida ham marshrut xatosi chiqmaydi."""
+    from rest_framework.test import APIClient
+
+    from apps.orders.constants import OrderStatus
+    from apps.orders.services.order import (
+        OrderLine,
+        approve_order,
+        build_loading_from_orders,
+        create_order,
+    )
+    from apps.warehouse.constants import MovementType
+    from apps.warehouse.services.loading import confirm_loading, send_loading
+    from apps.warehouse.services.stock import apply_movement
+
+    client = routed_clients["my_client"]
+    other_dist = routed_clients["other_distributor"]
+    product = _product(van_stocked["product"])
+    wh = van_stocked["warehouse"]
+    apply_movement(
+        warehouse=wh, product=product,
+        quantity=Decimal("10"), movement_type=MovementType.IN_PURCHASE, user=manager,
+    )
+
+    order = create_order(
+        client=client,
+        taken_by=manager,
+        lines=[OrderLine(product=product, quantity=Decimal("2"), price=Decimal("25000"))],
+        payment_intent="NAQD",
+        place=True,
+        user=manager,
+    ).order
+    approve_order(order, user=manager)
+    loading = build_loading_from_orders(
+        distributor=other_dist, warehouse=wh, orders=[order], user=manager,
+    )
+    send_loading(loading)
+    confirm_loading(loading, user=other_dist)
+
+    other_api = APIClient()
+    other_api.force_authenticate(user=other_dist)
+    item = order.items.first()
+    r_fulfill = other_api.post(
+        f"/api/v1/orders/{order.id}/fulfill/",
+        {
+            "lines": [{"item": str(item.id), "delivered_quantity": "2", "price": "25000"}],
+            "payment_type": "NAQD",
+        },
+        format="json",
+    )
+    assert r_fulfill.status_code == 201, r_fulfill.data
+    assert r_fulfill.data["data"]["order"]["status"] == OrderStatus.DELIVERED
+    assert r_fulfill.data["data"]["sale"]["flagged"] is False
+
+
+@pytest.mark.django_db
+def test_off_route_delivered_order_allows_debt_payment_and_return_and_blocks_draft_loading(
+    van_stocked, routed_clients, manager
+):
+    """DRAFT yuklamali buyurtma fulfill'ni bloklaydi; tasdiqlangan buyurtmada qarz/qaytarish ochiladi."""
+    from rest_framework.test import APIClient
+
+    from apps.orders.services.order import (
+        OrderLine,
+        approve_order,
+        build_loading_from_orders,
+        create_order,
+    )
+    from apps.sales.models import Debt
+    from apps.warehouse.constants import MovementType
+    from apps.warehouse.services.loading import confirm_loading, send_loading
+    from apps.warehouse.services.stock import apply_movement
+
+    client = routed_clients["my_client"]
+    other_dist = routed_clients["other_distributor"]
+    product = _product(van_stocked["product"])
+    wh = van_stocked["warehouse"]
+    apply_movement(
+        warehouse=wh, product=product,
+        quantity=Decimal("10"), movement_type=MovementType.IN_PURCHASE, user=manager,
+    )
+
+    order = create_order(
+        client=client,
+        taken_by=manager,
+        lines=[OrderLine(product=product, quantity=Decimal("3"), price=Decimal("25000"))],
+        payment_intent="QARZ",
+        place=True,
+        user=manager,
+    ).order
+    approve_order(order, user=manager)
+    loading = build_loading_from_orders(
+        distributor=other_dist, warehouse=wh, orders=[order], user=manager,
+    )
+    other_api = APIClient()
+    other_api.force_authenticate(user=other_dist)
+    item = order.items.first()
+
+    # 1. Tasdiqlanmagan (DRAFT) yuklamali buyurtmani fulfill qilish -> 409 LOADING_NOT_CONFIRMED
+    r_draft = other_api.post(
+        f"/api/v1/orders/{order.id}/fulfill/",
+        {"lines": [{"item": str(item.id), "delivered_quantity": "3"}], "payment_type": "QARZ"},
+        format="json",
+    )
+    assert r_draft.status_code == 409
+    assert r_draft.data["error"]["code"] == "LOADING_NOT_CONFIRMED"
+
+    # 2. Yuklama tasdiqlangach qarzga yetkaziladi va haydovchi o'sha qarzni undira + qaytara oladi
+    send_loading(loading)
+    confirm_loading(loading, user=other_dist)
+    r_ok = other_api.post(
+        f"/api/v1/orders/{order.id}/fulfill/",
+        {"lines": [{"item": str(item.id), "delivered_quantity": "3"}], "payment_type": "QARZ"},
+        format="json",
+    )
+    assert r_ok.status_code == 201, r_ok.data
+    debt = Debt.objects.get(sale_id=r_ok.data["data"]["sale"]["id"])
+
+    r_pay = other_api.post(
+        "/api/v1/debt-payments/",
+        {"debt": str(debt.id), "amount": "25000", "payment_type": "NAQD"},
+        format="json",
+    )
+    assert r_pay.status_code == 201, r_pay.data
+
+    r_ret = other_api.post(
+        "/api/v1/sale-returns/",
+        {
+            "client": str(client.id),
+            "reason": "MUDDAT",
+            "restock": True,
+            "items": [{"product": str(product.id), "quantity": "1", "price": "25000"}],
+        },
+        format="json",
+    )
+    assert r_ret.status_code == 201, r_ret.data
+
+
+

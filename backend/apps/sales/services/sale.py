@@ -138,6 +138,29 @@ def ensure_client_in_scope(user, client) -> None:
         )
 
 
+def ensure_client_accessible(
+    user,
+    client,
+    *,
+    require_owner_if_unassigned: bool = False,
+    status_code: int = 409,
+    message: str | None = None,
+) -> None:
+    """Filial va marshrut bo'yicha mijozga ruxsatni tekshiradi."""
+    from apps.clients.models import is_client_off_route
+
+    ensure_client_in_scope(user, client)
+    if is_client_off_route(
+        user, client, require_owner_if_unassigned=require_owner_if_unassigned
+    ):
+        raise BusinessError(
+            message=message or "Bu mijoz sizning mijozingiz yoki marshrutingizda emas.",
+            code="CLIENT_NOT_ON_ROUTE",
+            status_code=status_code,
+            details={"client_id": str(client.id)},
+        )
+
+
 @transaction.atomic
 def create_sale(
     *,

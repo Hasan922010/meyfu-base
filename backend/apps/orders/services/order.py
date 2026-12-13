@@ -145,19 +145,15 @@ def create_order(
 
     actor = user
     if actor and not getattr(actor, "is_superuser", False):
-        from apps.clients.models import is_client_off_route
         from apps.core.permissions import is_order_taker
-        from apps.sales.services.sale import ensure_client_in_scope
+        from apps.sales.services.sale import ensure_client_accessible
 
-        ensure_client_in_scope(actor, client)
-        if is_client_off_route(
-            actor, client, require_owner_if_unassigned=is_order_taker(actor)
-        ):
-            raise BusinessError(
-                message=f"«{client.name}» sizning mijozingiz yoki marshrutingizda emas.",
-                code="CLIENT_NOT_ON_ROUTE",
-                details={"client_id": str(client.id)},
-            )
+        ensure_client_accessible(
+            actor,
+            client,
+            require_owner_if_unassigned=is_order_taker(actor),
+            message=f"«{client.name}» sizning mijozingiz yoki marshrutingizda emas.",
+        )
 
     order = Order(
         number=_next_number(date),
@@ -468,6 +464,24 @@ class FulfillLine:
     price: Decimal | None = None
 
 
+def _guard_loading_confirmed(order: Order):
+    """Agar buyurtma faol yuklamaga biriktirilgan bo'lsa, yuklama tasdiqlangan bo'lishi shart."""
+    if order.loading_id is None:
+        return None
+    from apps.warehouse.constants import LoadingStatus
+    from apps.warehouse.models import Loading
+
+    loading = Loading.all_objects.select_for_update().get(pk=order.loading_id)
+    if loading.is_deleted:
+        return None
+    if loading.status in (LoadingStatus.DRAFT, LoadingStatus.SENT):
+        raise BusinessError(
+            message="Buyurtma yuklamada — avval yuklamani tasdiqlang yoki bekor qiling.",
+            code="LOADING_NOT_CONFIRMED",
+        )
+    return loading
+
+
 @transaction.atomic
 def fulfill_order(
     order: Order,
@@ -483,7 +497,6 @@ def fulfill_order(
     client_uuid: str | None = None,
     device_time=None,
     strict: bool = True,
-    check_route: bool = True,
     user=None,
 ):
     """Buyurtmani yetkazadi: `sales.Sale` yaratadi, yetkazilgan miqdorlarni yozadi.
@@ -502,6 +515,7 @@ def fulfill_order(
 
     order = Order.objects.select_for_update().get(pk=order.pk)
     _guard(order, (OrderStatus.APPROVED, OrderStatus.LOADED, OrderStatus.PARTIALLY_DELIVERED), "yetkazish")
+    _guard_loading_confirmed(order)
 
     distributor = distributor or order.assigned_to
     if distributor is None:
@@ -566,7 +580,7 @@ def fulfill_order(
         client_uuid=client_uuid,
         device_time=device_time,
         strict=strict,
-        check_route=check_route,
+        check_route=False,
         order=order,
     )
 
@@ -691,35 +705,47 @@ def give_order_on_debt(order: Order, *, user=None) -> Order:
 
     # Agar buyurtma yuklamaga biriktirilgan bo'lsa: tasdiqlangan bo'lsa VanStock'dan
     # yakunlaymiz, qoralama/yuborilgan faol yuklamani esa ikki karra chiqimdan himoyalaymiz.
-    if order.loading_id is not None:
+    loading = _guard_loading_confirmed(order)
+    if loading is not None:
         from apps.warehouse.constants import LoadingStatus
-        from apps.warehouse.models import Loading
 
-        loading = Loading.all_objects.select_for_update().get(pk=order.loading_id)
-        if not loading.is_deleted:
-            if loading.status in (LoadingStatus.DRAFT, LoadingStatus.SENT):
-                raise BusinessError(
-                    message="Buyurtma yuklamada — avval yuklamani tasdiqlang yoki bekor qiling.",
-                    code="LOADING_NOT_CONFIRMED",
+        if loading.status == LoadingStatus.CONFIRMED:
+            distributor = order.assigned_to or loading.distributor or user
+            fulfill_lines = [
+                FulfillLine(item=it, delivered_quantity=rem, price=it.price)
+                for it, rem in remaining_items
+            ]
+            res = fulfill_order(
+                order,
+                fulfill_lines,
+                distributor=distributor,
+                payment_type=PaymentType.DEBT,
+                due_date=order.desired_date or (business_date() + timedelta(days=14)),
+                note=f"Buyurtma {order.number}",
+                user=user,
+            )
+            AuditLog.objects.create(
+                user=user,
+                action="order.given_on_debt_loaded",
+                model_name="Order",
+                object_id=str(order.id),
+                changes={
+                    "number": order.number,
+                    "sale": res.sale.number,
+                    "van_distributor": str(distributor.id),
+                    "acted_by": str(getattr(user, "id", "")),
+                },
+            )
+            if user is not None and getattr(user, "id", None) != distributor.id:
+                notify(
+                    distributor,
+                    type="order.delivered",
+                    title="Yuklangan buyurtma qarzga berildi",
+                    body=f"{order.number} · {client.name}",
+                    data={"order_id": str(order.id), "sale_id": str(res.sale.id)},
                 )
-            if loading.status == LoadingStatus.CONFIRMED:
-                distributor = order.assigned_to or loading.distributor or user
-                fulfill_lines = [
-                    FulfillLine(item=it, delivered_quantity=rem, price=it.price)
-                    for it, rem in remaining_items
-                ]
-                fulfill_order(
-                    order,
-                    fulfill_lines,
-                    distributor=distributor,
-                    payment_type=PaymentType.DEBT,
-                    due_date=order.desired_date or (business_date() + timedelta(days=14)),
-                    note=f"Buyurtma {order.number}",
-                    check_route=False,
-                    user=user,
-                )
-                order.refresh_from_db()
-                return order
+            order.refresh_from_db()
+            return order
 
     wh = _order_warehouse(client, order.taken_by, user)
     if wh is None:

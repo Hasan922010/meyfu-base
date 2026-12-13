@@ -78,13 +78,35 @@ def collect_debt_payment(
         )
 
     ensure_client_in_scope(collected_by, debt.client)
+    debt = Debt.objects.select_for_update().select_related("sale", "sale__order").get(pk=debt.pk)
     if _off_route(collected_by, debt.client):
-        raise BusinessError(
-            message="Bu qarz sizning marshrutingizda emas.",
-            code="DEBT_NOT_ON_ROUTE",
+        own_sale_debt = (
+            debt.sale_id is not None
+            and (
+                debt.sale.distributor_id == collected_by.id
+                or (
+                    debt.sale.order_id is not None
+                    and (
+                        debt.sale.order.assigned_to_id == collected_by.id
+                        or debt.sale.order.taken_by_id == collected_by.id
+                    )
+                )
+            )
         )
-
-    debt = Debt.objects.select_for_update().get(pk=debt.pk)
+        if not own_sale_debt:
+            if strict:
+                raise BusinessError(
+                    message="Bu qarz sizning marshrutingizda emas.",
+                    code="DEBT_NOT_ON_ROUTE",
+                )
+            note = f"{note} · offline: marshrutdan tashqari".strip(" ·")
+            AuditLog.objects.create(
+                user=collected_by,
+                action="debt_payment.off_route_sync",
+                model_name="Debt",
+                object_id=str(debt.id),
+                changes={"client": str(debt.client_id), "collector": str(collected_by.id)},
+            )
     if amount <= _ZERO:
         raise BusinessError(message="To'lov summasi musbat bo'lishi kerak.",
                             code="INVALID_AMOUNT")

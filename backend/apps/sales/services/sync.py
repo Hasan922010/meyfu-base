@@ -18,7 +18,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.catalog.models import Product
-from apps.clients.models import Client, ClientVisit, is_client_off_route
+from apps.clients.models import Client, ClientVisit
 from apps.core.exceptions import BusinessError
 from apps.expenses.models import ExpenseCategory
 from apps.expenses.services import create_expense
@@ -28,7 +28,7 @@ from apps.users.constants import Role
 from ..constants import SaleStatus
 from ..models import Debt
 from .debt import collect_client_debt_payment, collect_debt_payment
-from .sale import SaleLine, create_sale, ensure_client_in_scope
+from .sale import SaleLine, create_sale, ensure_client_accessible
 from .sale_return import ReturnLine, create_sale_return
 
 logger = logging.getLogger("apps.sales")
@@ -213,17 +213,12 @@ def _handle_visit(payload: dict, client_uuid: str | None, user) -> dict[str, Any
         return {"client_uuid": client_uuid, "status": "DUPLICATE",
                 "server_id": str(obj.id)}
     client = Client.objects.select_related("route").get(pk=payload["client"])
-    ensure_client_in_scope(user, client)
-    if is_client_off_route(
+    ensure_client_accessible(
         user,
         client,
         require_owner_if_unassigned=(getattr(user, "role", None) != Role.WAREHOUSE),
-    ):
-        raise BusinessError(
-            message="Bu mijoz sizning mijozingiz yoki marshrutingizda emas.",
-            code="CLIENT_NOT_ON_ROUTE",
-            status_code=403,
-        )
+        status_code=403,
+    )
     raw_checked_in = payload.get("checked_in_at")
     checked_in_at = parse_datetime(raw_checked_in) if raw_checked_in else None
     if checked_in_at is None:
@@ -278,21 +273,9 @@ def _handle_order_create(payload: dict, client_uuid: str | None, user) -> dict[s
             code="ORDER_TAKING_FORBIDDEN",
             status_code=403,
         )
-    from apps.clients.models import is_client_off_route
-    from apps.core.permissions import is_order_taker
     from apps.orders.services import OrderLine, create_order
-    from apps.sales.services.sale import ensure_client_in_scope
 
     client = Client.objects.select_related("route").get(pk=payload["client"])
-    ensure_client_in_scope(user, client)
-    if is_client_off_route(
-        user, client, require_owner_if_unassigned=is_order_taker(user)
-    ):
-        raise BusinessError(
-            message=f"«{client.name}» sizning mijozingiz yoki marshrutingizda emas.",
-            code="CLIENT_NOT_ON_ROUTE",
-            details={"client_id": str(client.id)},
-        )
     products = {
         str(p.id): p
         for p in Product.objects.select_related("unit").filter(

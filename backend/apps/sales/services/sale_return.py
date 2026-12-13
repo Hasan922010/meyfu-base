@@ -9,11 +9,11 @@ from django.db.models import Sum
 
 from apps.core.business_day import business_date
 from apps.core.exceptions import BusinessError
-from apps.core.models import DocumentSequence
+from apps.core.models import AuditLog, DocumentSequence
 from apps.warehouse.services.van import van_apply
 
 from ..constants import SaleStatus
-from ..models import SaleItem, SaleReturn, SaleReturnItem
+from ..models import Sale, SaleItem, SaleReturn, SaleReturnItem
 from .sale import _off_route, ensure_client_in_scope
 
 RETURN_PREFIX = "QYT"
@@ -119,16 +119,33 @@ def create_sale_return(
                 code="INVALID_QUANTITY",
             )
 
-    # Marshrut egaligi — tarqatuvchi faqat o'z marshrutidagi mijozdan qaytarish
-    # qabul qiladi. Aks holda begona mijoz savdosi orqali o'z mashina qoldig'ini
-    # "soxta" qaytarish bilan shishira oladi (create_sale / collect_debt_payment
-    # bilan bir xil himoya).
+    # Marshrut egaligi — tarqatuvchi faqat o'z marshrutidagi mijozdan (yoki o'zi
+    # yetkazgan buyurtma sotuvidan) qaytarish qabul qiladi; offline sync saqlanadi.
     if _off_route(distributor, client):
-        raise BusinessError(
-            message=f"«{client.name}» sizning marshrutingizda emas.",
-            code="CLIENT_NOT_ON_ROUTE",
-            details={"client_id": str(client.id)},
+        own_order_sale = (
+            (sale is not None and sale.distributor_id == distributor.id)
+            or Sale.objects.filter(
+                client=client,
+                distributor=distributor,
+                order__isnull=False,
+                status__in=_ACTIVE_SALE,
+            ).exists()
         )
+        if not own_order_sale:
+            if not offline:
+                raise BusinessError(
+                    message=f"«{client.name}» sizning marshrutingizda emas.",
+                    code="CLIENT_NOT_ON_ROUTE",
+                    details={"client_id": str(client.id)},
+                )
+            note = f"{note} · offline: marshrutdan tashqari".strip(" ·")
+            AuditLog.objects.create(
+                user=distributor,
+                action="sale_return.off_route_sync",
+                model_name="Client",
+                object_id=str(client.id),
+                changes={"distributor": str(distributor.id)},
+            )
 
     # Har mahsulot uchun qaytariladigan miqdor sotilgandan oshmasin
     # (aks holda mashina qoldig'i "soxta" tovar bilan shishadi).

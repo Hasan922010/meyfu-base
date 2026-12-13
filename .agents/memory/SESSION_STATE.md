@@ -364,15 +364,15 @@
       - `MyClientsPage.tsx`: `Jami mijoz haqdorligi (avans)` qatori bosiladigan tugmaga aylantirilib, ustiga bosilganda faqat haqdor (`advance_balance > 0`) mijozlarni filterlab ko‘rsatadigan (`aria-pressed`) toggle qo‘shildi.
     - **Verifikatsiya:** `pytest` (`708` test yig‘ildi va 100% o‘tdi), `ruff` (`0` xato), `makemigrations --check` (`No changes`), `eslint` (`0` xato), `tsc -b --noEmit` (`0` xato), `vitest` (`69` fayl / `292` test), `vite build` (`OK`, 132 entries), `sync-frontend.sh --sync & --check` (`OK`).
 
-54. **"Olganlarim"da "Buyurtmani berish" Bosilganda Marshrut Tekshiruvi Olib Tashlandi:**
-    - `backend/apps/sales/services/sale.py` (`create_sale`) va `backend/apps/orders/services/order.py` (`fulfill_order`, `give_order_on_debt`): `check_route: bool = True` parametri qo‘shildi va `give_order_on_debt` dan `fulfill_order(..., check_route=False)` chaqirildi. Natijada Mobile -> Buyurtmalar -> Olganlarim ichida "Buyurtmani berish" bosilganda tasdiqlangan yuklama boshqa tarqatuvchiga biriktirilgan bo‘lsa ham `CLIENT_NOT_ON_ROUTE` bilan rad etilmaydi (to‘g‘ridan-to‘g‘ri sotuvlarda marshrut tekshiruvi saqlandi).
-    - `backend/tests/test_orders.py`: `test_give_order_on_debt_ignores_route_check_on_confirmed_loading` qo‘shildi (`66 passed` in `test_orders.py`+`test_sales.py`; to‘liq `pytest`: `709` test yig‘ildi va 100% o‘tdi, `ruff` `0` xato).
+54. **"Olganlarim" ("Buyurtmani berish") va "Yetkazishim" (`fulfill`) da Marshrut Tekshiruvi Olib Tashlandi:**
+    - `backend/apps/sales/services/sale.py` (`create_sale`) va `backend/apps/orders/services/order.py` (`fulfill_order`, `give_order_on_debt`): `create_sale` ga `check_route: bool = True` qo‘shildi va `fulfill_order` ichida `check_route=False` uzatildi. Natijada ham **Olganlarim -> Buyurtmani berish** (`give_order_on_debt`), ham **Yetkazishim -> fulfill** (online va offline `bulk-sync`) boshqa marshrutdagi haydovchiga yuklangan buyurtmalarda `CLIENT_NOT_ON_ROUTE` bermaydi (buyurtma yaratish va to‘g‘ridan-to‘g‘ri sotuvlarda marshrut tekshiruvi saqlandi).
+    - `backend/tests/test_orders.py`: `test_give_order_on_debt_ignores_route_check_on_confirmed_loading` va `test_fulfill_order_ignores_route_check_for_assigned_driver` qo‘shildi (`67 passed` in `test_orders.py`+`test_sales.py`; to‘liq `pytest`: `710` test yig‘ildi va 100% o‘tdi, `ruff` `0` xato).
 
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`709` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`710` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
 - **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `292` test)
 - **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `292` test)
 - **Deploy hujjati:** `replica/deploy.md`
