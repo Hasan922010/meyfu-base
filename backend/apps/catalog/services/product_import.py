@@ -264,8 +264,12 @@ def _apply_row(
     data: dict[str, Any], lookups: _Lookups, user, can_price: bool,
 ) -> tuple[str, list[str], dict[str, Any] | None, tuple[Product, str] | None]:
     """Bitta qatorni yozadi. (action, errors, narx o'zgarishi, deferred_bonus) qaytaradi."""
-    # SKU unique — o'chirilgan mahsulot qayta import qilinsa, tiklanadi
-    product = Product.all_objects.filter(sku=data["sku"]).first()
+    # Faol SKU ustuvor; faol bo'lmasa o'chirilgan mahsulotni tiklaydi
+    product = (
+        Product.all_objects.filter(sku=data["sku"])
+        .order_by("is_deleted", "-updated_at")
+        .first()
+    )
     fields: dict[str, Any] = {"name": data["name"], "is_deleted": False}
     if data["barcode"]:
         fields["barcode"] = data["barcode"]

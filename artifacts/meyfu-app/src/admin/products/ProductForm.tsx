@@ -189,7 +189,7 @@ function ProductFormFields({
           )}
         </label>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">SKU *</span>
+          <span className="text-sm font-medium">SKU (qisqa nom) *</span>
           <input className="field" {...register('sku', { required: 'SKU kiriting' })} />
           {formState.errors.sku?.message && (
             <span className="text-xs text-danger">{formState.errors.sku.message}</span>

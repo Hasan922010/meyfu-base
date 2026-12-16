@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from apps.users.constants import Role
 from apps.warehouse.models import Warehouse
@@ -82,6 +83,9 @@ class BrandSerializer(serializers.ModelSerializer):
         model = Brand
         fields = ("id", "name", "is_active", "created_at")
         read_only_fields = ("id", "created_at")
+        extra_kwargs = {
+            "name": {"validators": [UniqueValidator(queryset=Brand.objects.all())]},
+        }
 
 
 class UnitSerializer(serializers.ModelSerializer):
@@ -89,6 +93,9 @@ class UnitSerializer(serializers.ModelSerializer):
         model = Unit
         fields = ("id", "name", "short_name", "created_at")
         read_only_fields = ("id", "created_at")
+        extra_kwargs = {
+            "name": {"validators": [UniqueValidator(queryset=Unit.objects.all())]},
+        }
 
 
 class ProductPriceSerializer(serializers.ModelSerializer):
@@ -192,6 +199,9 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
             "initial_stock_warehouse", "initial_stock_quantity",
         )
         read_only_fields = ("id", "created_at", "updated_at")
+        extra_kwargs = {
+            "sku": {"validators": [UniqueValidator(queryset=Product.objects.all())]},
+        }
 
     def get_image_thumb(self, obj: Product) -> str | None:
         return _primary_thumb_url(obj, self.context)
@@ -215,8 +225,10 @@ class ProductSerializer(BranchPricedMixin, serializers.ModelSerializer):
                 {"initial_stock_warehouse": "Boshlang'ich qoldiq uchun ombor tanlang."}
             )
 
-        # Agar faqat tannarx kiritilgan bo'lsa, qolgan narxlarni moslashtiramiz
-        if "cost_price" in attrs:
+        # Tannarx yaratilganda yoki haqiqatda o'zgargandagina qolgan narxlar moslanadi
+        if "cost_price" in attrs and (
+            self.instance is None or attrs["cost_price"] != self.instance.cost_price
+        ):
             for pfield in ("wholesale_price", "retail_price"):
                 if pfield not in attrs:
                     attrs[pfield] = attrs["cost_price"]

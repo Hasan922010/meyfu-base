@@ -109,4 +109,9 @@ describe('extractApiError (UX-001)', () => {
     const err = new AxiosError('Network Error', 'ERR_NETWORK');
     expect(extractApiError(err)).toMatch(/ulanib bo'lmadi/i);
   });
+
+  it('500 HTML xatosida tarmoq emas, ichki server xatosi xabarini beradi', () => {
+    const msg = extractApiError(apiError('<html>Server Error (500)</html>', 500));
+    expect(msg).toMatch(/ichki xatolik/i);
+  });
 });

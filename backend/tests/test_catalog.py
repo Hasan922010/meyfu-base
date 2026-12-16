@@ -303,5 +303,95 @@ def test_migration_0008_normalizes_container_unit_products(catalog):
     assert broken.unit.short_name == "dona"
 
 
+@pytest.mark.django_db
+def test_soft_deleted_sku_brand_unit_can_be_reused_without_500(admin_api, catalog):
+    from apps.catalog.models import Brand, Unit
+
+    deleted_prod = Product.objects.create(
+        name="Eski tovar",
+        sku="EKO-OLD",
+        category=catalog["category"],
+        unit=catalog["unit"],
+    )
+    deleted_prod.delete()
+
+    # Faol mahsulotga o'chirilgan mahsulot SKU'sini qo'yish 500 bermaydi
+    ok = admin_api.patch(
+        f"/api/v1/products/{catalog['product'].id}/",
+        {"sku": "EKO-OLD"},
+        format="json",
+    )
+    assert ok.status_code == 200, ok.data
+    assert ok.data["data"]["sku"] == "EKO-OLD"
+
+    # Faol takrorlanuvchi SKU esa aniq 400 maydon xatosi beradi
+    second = Product.objects.create(
+        name="Ikkinchi",
+        sku="EKO-ACTIVE",
+        category=catalog["category"],
+        unit=catalog["unit"],
+    )
+    dup = admin_api.patch(
+        f"/api/v1/products/{second.id}/",
+        {"sku": "EKO-OLD"},
+        format="json",
+    )
+    assert dup.status_code == 400
+    assert "sku" in dup.data["error"]["details"]
+
+    # Brend va o'lchov birligida ham o'chirilgan nomni qayta yaratish 500 bermaydi
+    b = Brand.objects.create(name="DelBrand")
+    b.delete()
+    rb = admin_api.post("/api/v1/brands/", {"name": "DelBrand"}, format="json")
+    assert rb.status_code == 201
+
+    u = Unit.objects.create(name="DelUnit", short_name="du")
+    u.delete()
+    assert admin_api.post(
+        "/api/v1/units/", {"name": "DelUnit", "short_name": "du"}, format="json"
+    ).status_code == 201
+
+
+@pytest.mark.django_db
+def test_updating_sku_with_unchanged_cost_price_preserves_sale_prices(admin_api, catalog):
+    from decimal import Decimal
+
+    from apps.catalog.models import ProductPrice
+
+    p = catalog["product"]
+    p.cost_price = Decimal("20000.00")
+    p.wholesale_price = Decimal("25000.00")
+    p.retail_price = Decimal("30000.00")
+    p.save(update_fields=["cost_price", "wholesale_price", "retail_price"])
+    before_count = ProductPrice.objects.filter(product=p).count()
+
+    resp = admin_api.patch(
+        f"/api/v1/products/{p.id}/",
+        {"sku": "PWD-3KG-NEW", "cost_price": "20000.00"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    p.refresh_from_db()
+    assert p.sku == "PWD-3KG-NEW"
+    assert p.wholesale_price == Decimal("25000.00")
+    assert p.retail_price == Decimal("30000.00")
+    assert ProductPrice.objects.filter(product=p).count() == before_count
+
+
+def test_api_exception_handler_converts_integrity_error_to_409():
+    from django.db import IntegrityError
+
+    from apps.core.exceptions import api_exception_handler
+
+    resp = api_exception_handler(
+        IntegrityError("UNIQUE constraint failed"), {"view": None}
+    )
+    assert resp is not None
+    assert resp.status_code == 409
+    assert resp.data["success"] is False
+    assert resp.data["error"]["code"] == "CONFLICT"
+
+
+
 
 

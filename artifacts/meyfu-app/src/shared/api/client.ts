@@ -252,7 +252,7 @@ export function extractApiError(error: unknown): string {
       return "Server vaqtincha ishlamayapti. Birozdan so'ng qayta urinib ko'ring.";
     }
     if (status >= 500) {
-      return "Server bilan bog'lanishda xatolik. Birozdan so'ng qayta urinib ko'ring.";
+      return "Serverda ichki xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring.";
     }
     if (status === 404) {
       return "So'ralgan manzil topilmadi.";

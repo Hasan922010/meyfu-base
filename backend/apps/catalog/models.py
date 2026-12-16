@@ -33,26 +33,40 @@ class Category(BaseModel):
 
 
 class Brand(BaseModel):
-    name = models.CharField(_("nomi"), max_length=128, unique=True)
+    name = models.CharField(_("nomi"), max_length=128)
     is_active = models.BooleanField(_("faol"), default=True)
 
     class Meta:
         verbose_name = _("brend")
         verbose_name_plural = _("brendlar")
         ordering = ("name",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=Q(is_deleted=False),
+                name="uniq_active_brand_name",
+            )
+        ]
 
     def __str__(self) -> str:
         return self.name
 
 
 class Unit(BaseModel):
-    name = models.CharField(_("nomi"), max_length=64, unique=True)
+    name = models.CharField(_("nomi"), max_length=64)
     short_name = models.CharField(_("qisqa nomi"), max_length=16)
 
     class Meta:
         verbose_name = _("o'lchov birligi")
         verbose_name_plural = _("o'lchov birliklari")
         ordering = ("name",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=Q(is_deleted=False),
+                name="uniq_active_unit_name",
+            )
+        ]
 
     def __str__(self) -> str:
         return self.short_name
@@ -60,7 +74,7 @@ class Unit(BaseModel):
 
 class Product(BaseModel):
     name = models.CharField(_("nomi"), max_length=255)
-    sku = models.CharField(_("artikul (SKU)"), max_length=64, unique=True)
+    sku = models.CharField(_("artikul (SKU)"), max_length=64)
     barcode = models.CharField(
         _("shtrix-kod"), max_length=64, blank=True, db_index=True
     )
@@ -161,6 +175,13 @@ class Product(BaseModel):
         verbose_name_plural = _("mahsulotlar")
         ordering = ("name",)
         indexes = [models.Index(fields=["is_active", "name"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sku"],
+                condition=Q(is_deleted=False),
+                name="uniq_active_product_sku",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.sku})"

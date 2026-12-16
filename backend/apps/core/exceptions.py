@@ -10,6 +10,7 @@ from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError
 from django.http import Http404
 from rest_framework import status
 from rest_framework.exceptions import (
@@ -196,6 +197,16 @@ def api_exception_handler(exc: Exception, context: dict) -> Response | None:
         return Response(
             _error_body("NOT_FOUND", "Ma'lumot topilmadi.", {}),
             status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if isinstance(exc, IntegrityError):
+        return Response(
+            _error_body(
+                "CONFLICT",
+                "Bu ma'lumot bazadagi mavjud yozuv bilan to'qnashdi.",
+                {},
+            ),
+            status=status.HTTP_409_CONFLICT,
         )
 
     response = drf_exception_handler(exc, context)

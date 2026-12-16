@@ -423,13 +423,19 @@
     - `DayCloseWizard.tsx` da oddiy `<input type="number">` mavjud `AmountInput` komponentiga almashtirildi (`500000` -> `500 000` + pastda so‘z bilan), `cash_expected` initialization `Math.round` bilan butun so‘mga moslandi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
     - **Verifikatsiya:** `DayCloseWizard.test.tsx` da `500000` → `500 000` testi qo‘shildi; Docker builder ichida `eslint . --max-warnings 0` (0 xato), `tsc -b && vite build`, `vitest run` (**69 fayl / 296 test**), `sync-frontend.sh --check` (`OK`), `docker compose build nginx` (OK).
 
+63. **Katalog SKU/Brend/Birlik Soft-Delete `500` Xatosi va Narx Saqlash Tuzatildi (`catalog`, `core/exceptions.py`, `ProductForm.tsx`, `client.ts`):**
+    - `Product.sku`, `Brand.name`, `Unit.name` dan global `unique=True` olib tashlanib, faqat `is_deleted=False` qatorlar uchun qisman unikal cheklov (`UniqueConstraint(..., condition=Q(is_deleted=False))`, migratsiya `catalog/0010`) qo‘yildi; `BrandSerializer`, `UnitSerializer`, `ProductSerializer` da faol yozuvlar uchun `UniqueValidator(queryset=...objects.all())` saqlandi va `product_import.py` da faol SKU ustuvorligi qo‘shildi.
+    - `ProductSerializer.validate()` endi faqat yangi mahsulot yaratilganda yoki `cost_price` haqiqatda o‘zgarganda `wholesale_price`/`retail_price` ni tenglaydi.
+    - `api_exception_handler` da kutilmagan `IntegrityError` `409 CONFLICT` JSON xatoga o‘tkazildi; frontendda `client.ts` `500` xabar matni va `ProductForm.tsx` da `SKU (qisqa nom) *` yorlig‘i aniqlashtirildi, `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
+    - **Verifikatsiya:** `test_catalog.py` (3 ta yangi test, `13 passed`), to‘liq `.venv/bin/pytest backend/` (**723 passed in 60.57s**), `ruff check --ignore E501` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), Docker builder (`tsc -b && vite build` `OK` 132 entries, `eslint . --max-warnings 0` `0` xato, `vitest run`: **69 fayl / 297 test**), `sync-frontend.sh --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`720` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `296` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `296` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`723` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `297` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `297` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)
