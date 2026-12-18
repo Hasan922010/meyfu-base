@@ -16,6 +16,7 @@ import {
   recoverOrphanedSending,
   retryFailed,
   unsentCount,
+  unsentStockDelta,
 } from './outbox';
 
 async function failNTimes(uuid: string, n: number): Promise<void> {
@@ -230,5 +231,22 @@ describe('applyResult — audit FE-106', () => {
     await applyResult({ client_uuid: uuid, status: 'CONFLICT', error: { message: 'Qaytarish ziddiyati' } });
 
     expect((await db.outbox.get(uuid))?.error).toBe('Qaytarish ziddiyati');
+  });
+
+  it('INVALID_ORDER_STATE darhol DEAD bo‘ladi va van_stock delta dan chiqadi', async () => {
+    const uuid = await enqueue(
+      'order_fulfill',
+      { order: 'ord-1', lines: [{ item: 'i1', product: 'p1', delivered_quantity: '5', price: '1000' }] },
+      'Yetkazish',
+    );
+
+    await applyResult({
+      client_uuid: uuid,
+      status: 'FAILED',
+      error: { code: 'INVALID_ORDER_STATE', message: '«ZAK-1» holati «Yetkazildi» — yetkazish mumkin emas.' },
+    });
+
+    expect((await db.outbox.get(uuid))?.status).toBe('DEAD');
+    expect((await unsentStockDelta()).get('p1')).toBeUndefined();
   });
 });

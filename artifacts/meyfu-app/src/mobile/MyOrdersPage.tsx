@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Banknote, CalendarClock, CircleCheckBig, CreditCard, Trash2 } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 
 import { fulfillOrderLocal } from '@/offline/actions';
 import { db, type CachedOrder } from '@/offline/db';
+import { pullOrdersToDeliver } from '@/offline/sync';
 import { useSync } from '@/offline/useSync';
 import { usePrefetchedCoords } from '@/mobile/geo';
 import { ReceiptButtons } from '@/mobile/ReceiptButtons';
@@ -131,6 +132,9 @@ function DeliverTab({
 }: {
   onPick: (o: CachedOrder) => void;
 }): ReactElement {
+  useEffect(() => {
+    if (navigator.onLine) void pullOrdersToDeliver();
+  }, []);
   const orders = useLiveQuery(() => db.orders.toArray(), [], []);
   const { setCancelling, dialog } = useCancelOrder();
   const ready = orders.filter(
@@ -198,10 +202,14 @@ function TakenTab(): ReactElement {
   const giveMut = useMutation({
     mutationFn: async (id: string) => {
       const updated = await ordersApi.giveOnDebt(id);
-      await db.orders.update(id, {
-        status: updated.status,
-        status_display: updated.status_display ?? 'Yetkazildi',
-      });
+      if (updated.status === 'DELIVERED') {
+        await db.orders.delete(id);
+      } else {
+        await db.orders.update(id, {
+          status: updated.status,
+          status_display: updated.status_display ?? 'Yetkazildi',
+        });
+      }
       return updated;
     },
     onSuccess: (updated) => {

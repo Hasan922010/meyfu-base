@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { post, myVanStock, clientsList, catalogProducts } = vi.hoisted(() => ({
+const { post, myVanStock, clientsList, catalogProducts, myToDeliver } = vi.hoisted(() => ({
   post: vi.fn(),
   myVanStock: vi.fn(),
   clientsList: vi.fn(),
   catalogProducts: vi.fn(),
+  myToDeliver: vi.fn(),
 }));
 vi.mock('@/shared/api/client', () => ({
   api: { post },
@@ -18,7 +19,7 @@ vi.mock('@/shared/api/clients', () => ({
   clientsApi: { list: clientsList },
 }));
 vi.mock('@/shared/api/orders', () => ({
-  ordersApi: { myToDeliver: vi.fn().mockResolvedValue([]) },
+  ordersApi: { myToDeliver },
 }));
 vi.mock('@/shared/api/company', () => ({
   companyApi: { public: vi.fn().mockRejectedValue(new Error('offline')) },
@@ -29,10 +30,11 @@ import { enqueue, listOutbox, markSending } from './outbox';
 import { useAuthStore } from '@/shared/store/authStore';
 import type { User } from '@/shared/types/api';
 
-import { fullSync, pullReferenceData, pullVanStock, pushOutbox } from './sync';
+import { fullSync, pullOrdersToDeliver, pullReferenceData, pullVanStock, pushOutbox } from './sync';
 
 beforeEach(async () => {
   await db.outbox.clear();
+  await db.orders.clear();
   await db.van_stock.clear();
   await db.clients.clear();
   await db.products.clear();
@@ -40,6 +42,8 @@ beforeEach(async () => {
   myVanStock.mockReset();
   clientsList.mockReset();
   catalogProducts.mockReset();
+  myToDeliver.mockReset();
+  myToDeliver.mockResolvedValue([]);
   clientsList.mockResolvedValue({ results: [], next: null });
   catalogProducts.mockResolvedValue({ results: [], next: null });
   useAuthStore.setState({ user: null });
@@ -329,5 +333,44 @@ describe('pushOutbox — audit FE-105', () => {
     const c = await db.clients.get('c1');
     expect(c?.current_debt).toBe('60000.00');
     expect(c?.advance_balance).toBe('20000.00');
+  });
+
+  it('pullOrdersToDeliver navbatdagi order_fulfill buyurtmasini qayta tiklamaydi', async () => {
+    await enqueue(
+      'order_fulfill',
+      { order: 'ord-1', lines: [{ item: 'i1', product: 'p1', delivered_quantity: '2', price: '1000' }] },
+      'Yetkazish · ord-1',
+    );
+    myToDeliver.mockResolvedValue([
+      {
+        id: 'ord-1',
+        number: 'ZAK-1',
+        client: 'c1',
+        client_name: 'Do‘kon',
+        status: 'LOADED',
+        status_display: 'Yuklangan',
+        payment_intent: 'NAQD',
+        total_amount: '2000',
+        taken_by_name: 'Admin',
+        items: [],
+      },
+      {
+        id: 'ord-2',
+        number: 'ZAK-2',
+        client: 'c2',
+        client_name: 'Boshqa',
+        status: 'LOADED',
+        status_display: 'Yuklangan',
+        payment_intent: 'NAQD',
+        total_amount: '5000',
+        taken_by_name: 'Admin',
+        items: [],
+      },
+    ]);
+
+    await pullOrdersToDeliver();
+
+    const rows = await db.orders.toArray();
+    expect(rows.map((r) => r.id)).toEqual(['ord-2']);
   });
 });

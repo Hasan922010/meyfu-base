@@ -429,13 +429,19 @@
     - `api_exception_handler` da kutilmagan `IntegrityError` `409 CONFLICT` JSON xatoga o‘tkazildi; frontendda `client.ts` `500` xabar matni va `ProductForm.tsx` da `SKU (qisqa nom) *` yorlig‘i aniqlashtirildi, `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
     - **Verifikatsiya:** `test_catalog.py` (3 ta yangi test, `13 passed`), to‘liq `.venv/bin/pytest backend/` (**723 passed in 60.57s**), `ruff check --ignore E501` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), Docker builder (`tsc -b && vite build` `OK` 132 entries, `eslint . --max-warnings 0` `0` xato, `vitest run`: **69 fayl / 297 test**), `sync-frontend.sh --check` (`OK`).
 
+64. **Buyurtma Yetkazish Offline/Real-Vaqt Sinxi va `INVALID_ORDER_STATE` (`outbox.ts`, `sync.ts`, `useEventStream.ts`, `MyOrdersPage.tsx`):**
+    - `outbox.ts`: `TERMINAL_CODES` ga `'INVALID_ORDER_STATE'`, `'CLIENT_BLOCKED'`, `'WAREHOUSE_REQUIRED'`, `'NO_DISTRIBUTOR'`, `'NO_PAYMENT_TYPE'` qo‘shildi — allaqachon yetkazilgan/bekor qilingan buyurtma darhol `DEAD` bo‘ladi (navbatdan o‘chirish tugmasi chiqadi va `van_stock` / `advance_balance` dan ikki marta ayirilmaydi); `unsentOrderFulfillIds()` qo‘shildi.
+    - `sync.ts`: `pullOrdersToDeliver()` endi `unsentOrderFulfillIds()` ni chiqarib tashlab, hali yuborilmagan yetkazishlarni `db.orders` ga qayta tiklamaydi.
+    - `useEventStream.ts` va `MyOrdersPage.tsx`: `notification.new` (`type` `order.*` bo‘lsa) va `DeliverTab` ochilishida `pullOrdersToDeliver()` chaqiriladi; `TakenTab` `giveOnDebt` da `DELIVERED` buyurtma `db.orders` dan o‘chiriladi; `artifacts/meyfu-app/` sinxronlandi.
+    - **Verifikatsiya:** `outbox.test.ts` (21 test) va `sync.test.ts` (11 test) ga yangi testlar qo‘shildi; Docker builder (`tsc -b && vite build` `OK` 132 entries, `eslint . --max-warnings 0` `0` xato, `vitest run`: **69 fayl / 299 test 100% o‘tdi**), `sync-frontend.sh --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
 - **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`723` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `297` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `297` test)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `299` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `299` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)

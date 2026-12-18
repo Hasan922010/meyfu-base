@@ -176,6 +176,13 @@ export function useEventStream(): { connected: boolean } {
           break;
         case 'notification.new':
           void qc.invalidateQueries({ queryKey: ['notifications'] });
+          if (s(msg.payload, 'type').startsWith('order.')) {
+            void qc.invalidateQueries({ queryKey: ['orders'] });
+            if (navigator.onLine) {
+              void pullOrdersToDeliver().catch(() => undefined);
+              void pullVanStock().catch(() => undefined);
+            }
+          }
           toast.push({
             kind: 'info',
             title: s(msg.payload, 'title') || 'Bildirishnoma',

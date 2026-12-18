@@ -147,6 +147,11 @@ const TERMINAL_CODES = new Set([
   'NOTHING_DELIVERED',
   'LOADING_NOT_CONFIRMED',
   'INVALID_STATUS',
+  'INVALID_ORDER_STATE',
+  'CLIENT_BLOCKED',
+  'WAREHOUSE_REQUIRED',
+  'NO_DISTRIBUTOR',
+  'NO_PAYMENT_TYPE',
   'UNKNOWN_OP_TYPE',
   'BAD_NUMBER',
 ]);
@@ -252,6 +257,21 @@ export async function unsentStockDelta(): Promise<Map<string, number>> {
     }
   }
   return delta;
+}
+
+/** Hali serverga yetmagan yetkazishlarning buyurtma ID'lari — pullOrdersToDeliver qayta tiklamasin. */
+export async function unsentOrderFulfillIds(): Promise<Set<string>> {
+  const ops = await db.outbox
+    .where('status')
+    .anyOf('PENDING', 'SENDING', 'FAILED')
+    .filter((o) => isMine(o) && o.type === 'order_fulfill')
+    .toArray();
+  const ids = new Set<string>();
+  for (const op of ops) {
+    const orderId = (op.payload as { order?: unknown }).order;
+    if (typeof orderId === 'string' && orderId) ids.add(orderId);
+  }
+  return ids;
 }
 
 /**

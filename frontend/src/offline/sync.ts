@@ -27,6 +27,7 @@ import {
   markChunkFailed,
   recoverOrphanedSending,
   unsentClientDeltas,
+  unsentOrderFulfillIds,
   unsentStockDelta,
 } from './outbox';
 
@@ -133,10 +134,13 @@ export async function pullReferenceData(): Promise<void> {
 export async function pullOrdersToDeliver(): Promise<void> {
   try {
     const toDeliver = await ordersApi.myToDeliver();
-    await db.transaction('rw', db.orders, async () => {
+    await db.transaction('rw', db.orders, db.outbox, async () => {
+      const pendingOrderIds = await unsentOrderFulfillIds();
       await db.orders.clear();
       await db.orders.bulkPut(
-        toDeliver.map((o) => ({
+        toDeliver
+          .filter((o) => !pendingOrderIds.has(o.id))
+          .map((o) => ({
           id: o.id,
           number: o.number,
           client: o.client,
