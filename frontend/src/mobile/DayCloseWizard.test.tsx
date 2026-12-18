@@ -103,8 +103,8 @@ describe('DayCloseWizard — 3 Bosqichli Ergonomik Kun Yopish', () => {
     fireEvent.change(cashInput, { target: { value: '500000' } });
     expect(cashInput.value).toBe('500 000');
 
-    // Kutilgan summani qo'yish
-    const setExpectedBtn = screen.getByRole('button', { name: "Kutilgan summani qo'yish" });
+    // Qo'limdagi pulni qo'yish
+    const setExpectedBtn = screen.getByRole('button', { name: "Qo'limdagi pulni qo'yish" });
     fireEvent.click(setExpectedBtn);
     expect(cashInput.value).toBe('950 000');
 
@@ -140,5 +140,19 @@ describe('DayCloseWizard — 3 Bosqichli Ergonomik Kun Yopish', () => {
     // 7. Muvaffaqiyatli yakunlangach "Kun yopildi" xabari ko'rinadi va wallet keshi yangilanadi
     expect(await screen.findByText('Kun yopildi')).toBeInTheDocument();
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['wallet'] });
+  });
+
+  it("Qo'limdagi pul (wallet_live_balance) topshiriladigan naqd maydoniga avtomatik yoziladi", async () => {
+    mockMyToday.mockResolvedValue({
+      ...TODAY_DATA,
+      wallet_live_balance: '2450000.00',
+    });
+    renderWithClient(<DayCloseWizard />);
+
+    await screen.findByRole('tablist', { name: 'Kun yopish bosqichlari' });
+    fireEvent.click(screen.getByRole('button', { name: /Keyingi: Pul/ }));
+
+    const cashInput = screen.getByLabelText<HTMLInputElement>('Topshirilayotgan naqd');
+    expect(cashInput.value).toBe('2 450 000');
   });
 });

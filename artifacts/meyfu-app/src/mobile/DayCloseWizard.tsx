@@ -32,6 +32,7 @@ export function DayCloseWizard(): ReactElement {
   const today = useQuery({
     queryKey: ['day-close', 'my-today'],
     queryFn: () => dayCloseApi.myToday(),
+    refetchOnMount: 'always',
   });
   const warehouses = useQuery({
     queryKey: ['warehouses'],
@@ -59,8 +60,11 @@ export function DayCloseWizard(): ReactElement {
         condition: 'GOOD',
       })),
     );
-    // "906000.00" ru-lokalda "906000,00" ko'rinardi — butun so'm (UX m2)
-    setCashHanded(data.cash_expected != null ? String(Math.round(Number(data.cash_expected))) : '');
+    // Avtomatik topshiriladigan summa = "Qo'limdagi pul" (barcha yig'ilgan naqd pul)
+    const autoCash = data.wallet_live_balance ?? data.cash_expected;
+    setCashHanded(
+      autoCash != null ? String(Math.max(0, Math.round(Number(autoCash)))) : '',
+    );
     setInitialised(true);
   }, [data, initialised]);
 
@@ -361,11 +365,16 @@ export function DayCloseWizard(): ReactElement {
               />
             )}
             <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
-            <Line label="Kutilgan naqd" value={money(data?.cash_expected ?? '0')} bold />
+            <Line label="Kutilgan naqd (bugun)" value={money(data?.cash_expected ?? '0')} />
+            <Line
+              label="Qo'limdagi pul (jami)"
+              value={money(data?.wallet_live_balance ?? data?.cash_expected ?? '0')}
+              bold
+            />
           </div>
           <p className="text-xs text-gray-500 px-1">
-            Faqat bugungi naqd sotuv va undirilgan qarz. Hamyondagi umumiy balans oldingi
-            kunlarni ham o'z ichiga oladi, shuning uchun farq qilishi mumkin.
+            «Topshirilayotgan naqd» maydoniga «Qo&apos;limdagi pul» (bugungi va oldingi
+            kunlardan yig&apos;ilgan barcha naqd pul) avtomatik yoziladi.
           </p>
           <div className="card-minimal space-y-2">
             <div className="flex items-center justify-between">
@@ -373,13 +382,16 @@ export function DayCloseWizard(): ReactElement {
               <button
                 type="button"
                 className="text-xs text-brand font-semibold hover:underline"
-                onClick={() =>
+                onClick={() => {
+                  const autoCash = data?.wallet_live_balance ?? data?.cash_expected;
                   setCashHanded(
-                    data?.cash_expected != null ? String(Math.round(Number(data.cash_expected))) : '',
-                  )
-                }
+                    autoCash != null
+                      ? String(Math.max(0, Math.round(Number(autoCash))))
+                      : '',
+                  );
+                }}
               >
-                Kutilgan summani qo'yish
+                Qo&apos;limdagi pulni qo&apos;yish
               </button>
             </div>
             <AmountInput

@@ -67,6 +67,7 @@ export interface DayCloseToday {
   debt_collected_transfer_amount?: string;
   debt_given_amount?: string;
   cash_expected?: string;
+  wallet_live_balance?: string;
   sales_count?: number;
   visits_count?: number;
   van_items?: Array<{

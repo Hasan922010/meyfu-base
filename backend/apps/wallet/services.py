@@ -25,6 +25,32 @@ def get_or_create_wallet(distributor) -> DistributorWallet:
     return wallet
 
 
+def live_wallet_summary(
+    distributor,
+) -> tuple[DistributorWallet, Decimal, Decimal, Decimal]:
+    """`(wallet, pending_expense, pending_handover, live_balance)` — Qo'limdagi pul."""
+    from apps.dayclose.models import CashHandover
+    from apps.expenses.models import DistributorExpense
+
+    wallet = get_or_create_wallet(distributor)
+    pending_expense = (
+        DistributorExpense.objects.filter(
+            distributor=distributor,
+            status="PENDING",
+            payment_source="CASH_ON_HAND",
+        ).aggregate(s=Sum("amount"))["s"]
+        or _ZERO
+    )
+    pending_handover = (
+        CashHandover.objects.filter(
+            distributor=distributor, confirmed=False
+        ).aggregate(s=Sum("amount"))["s"]
+        or _ZERO
+    )
+    live_balance = wallet.balance - pending_expense - pending_handover
+    return wallet, pending_expense, pending_handover, live_balance
+
+
 @transaction.atomic
 def wallet_apply(
     *,

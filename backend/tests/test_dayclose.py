@@ -426,3 +426,28 @@ def test_wallet_live_balance_becomes_zero_on_day_close_submit_and_confirm(
     assert w_after["pending_handover_amount"] == "0.00"
     assert w_after["live_balance"] == "0.00"
 
+
+@pytest.mark.django_db
+def test_my_today_includes_full_wallet_live_balance_across_days(
+    auth_api, van_stocked
+):
+    from decimal import Decimal
+
+    from apps.wallet.constants import TransactionType
+    from apps.wallet.services import wallet_apply
+
+    distributor = van_stocked["distributor"]
+    wallet_apply(
+        distributor=distributor,
+        transaction_type=TransactionType.OPENING_BALANCE,
+        amount=Decimal("1000000.00"),
+        note="Oldingi kundan qolgan",
+    )
+    client, product = van_stocked["client"], van_stocked["product"]
+    assert _sale(auth_api, client, product, "10", price="27000").status_code == 201
+
+    p = auth_api.get("/api/v1/day-close/my-today/").data["data"]
+    assert p["cash_expected"] == "270000.00"
+    assert p["wallet_live_balance"] == "1270000.00"
+
+

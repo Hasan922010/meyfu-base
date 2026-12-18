@@ -22,7 +22,7 @@ from .serializers import (
     WalletTransactionSerializer,
 )
 from .services import (
-    get_or_create_wallet,
+    live_wallet_summary,
     wallet_apply,
     wallet_opening_bulk,
     wallet_opening_sheet,
@@ -38,29 +38,6 @@ def _is_self_only(user) -> bool:
     return (
         getattr(user, "role", None) in (Role.DISTRIBUTOR, Role.WAREHOUSE)
         and not user.is_superuser
-    )
-
-
-def _pending_expense_total(distributor) -> Decimal:
-    from apps.expenses.models import DistributorExpense
-
-    return (
-        DistributorExpense.objects.filter(
-            distributor=distributor, status="PENDING",
-            payment_source="CASH_ON_HAND",
-        ).aggregate(s=Sum("amount"))["s"]
-        or _ZERO
-    )
-
-
-def _pending_handover_total(distributor) -> Decimal:
-    from apps.dayclose.models import CashHandover
-
-    return (
-        CashHandover.objects.filter(
-            distributor=distributor, confirmed=False
-        ).aggregate(s=Sum("amount"))["s"]
-        or _ZERO
     )
 
 
@@ -129,10 +106,9 @@ class WalletViewSet(BaseReadOnlyViewSet):
         from apps.core.business_day import business_date
         from apps.sales.models import DebtPayment, Sale
 
-        wallet = get_or_create_wallet(request.user)
-        pending = _pending_expense_total(request.user)
-        pending_handover = _pending_handover_total(request.user)
-        live_balance = wallet.balance - pending - pending_handover
+        wallet, pending, pending_handover, live_balance = live_wallet_summary(
+            request.user
+        )
         today = business_date()
 
         sales_by_type = {
@@ -173,7 +149,7 @@ class WalletViewSet(BaseReadOnlyViewSet):
     @extend_schema(summary="Hamyon tranzaksiyalari")
     @action(detail=False, methods=["get"], url_path="my/transactions")
     def my_transactions(self, request: Request) -> Response:
-        wallet = get_or_create_wallet(request.user)
+        wallet, _, _, _ = live_wallet_summary(request.user)
         txs = wallet.transactions.all()[:200]
         return ok(WalletTransactionSerializer(txs, many=True).data)
 

@@ -23,6 +23,7 @@ from apps.core.viewsets import (
     EnvelopeResponseMixin,
 )
 from apps.users.constants import Role
+from apps.wallet.services import live_wallet_summary
 from apps.warehouse.models import VanStock, Warehouse
 
 from .models import CashHandover, DailyReturn, DayClose
@@ -94,6 +95,7 @@ class DayCloseViewSet(
                        "day_close": DayCloseSerializer(existing).data})
 
         snap = build_snapshot(request.user, today)
+        _, _, _, wallet_live = live_wallet_summary(request.user)
         branch = staff_branch(request.user)
         price_map = branch_price_map(branch)
         van = [
@@ -125,6 +127,7 @@ class DayCloseViewSet(
             "debt_given_amount": _m(snap.debt_given_amount),
             "cash_expected": _m(snap.cash_expected),
             "wallet_balance_end": _m(snap.wallet_balance_end),
+            "wallet_live_balance": _m(wallet_live),
             "sales_count": snap.sales_count,
             "visits_count": snap.visits_count,
             "van_items": van,

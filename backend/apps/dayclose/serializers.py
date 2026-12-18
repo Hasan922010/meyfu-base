@@ -129,6 +129,7 @@ class DayClosePreviewSerializer(serializers.Serializer):
     debt_collected_transfer_amount = serializers.DecimalField(**_MONEY, required=False)
     debt_given_amount = serializers.DecimalField(**_MONEY)
     cash_expected = serializers.DecimalField(**_MONEY)
+    wallet_live_balance = serializers.DecimalField(**_MONEY, required=False)
     sales_count = serializers.IntegerField()
     visits_count = serializers.IntegerField()
     van_items = serializers.ListField()

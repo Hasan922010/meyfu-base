@@ -435,13 +435,18 @@
     - `useEventStream.ts` va `MyOrdersPage.tsx`: `notification.new` (`type` `order.*` bo‘lsa) va `DeliverTab` ochilishida `pullOrdersToDeliver()` chaqiriladi; `TakenTab` `giveOnDebt` da `DELIVERED` buyurtma `db.orders` dan o‘chiriladi; `artifacts/meyfu-app/` sinxronlandi.
     - **Verifikatsiya:** `outbox.test.ts` (21 test) va `sync.test.ts` (11 test) ga yangi testlar qo‘shildi; Docker builder (`tsc -b && vite build` `OK` 132 entries, `eslint . --max-warnings 0` `0` xato, `vitest run`: **69 fayl / 299 test 100% o‘tdi**), `sync-frontend.sh --check` (`OK`).
 
+65. **Kunni Yopishda «Qo‘limdagi Pul» (`live_balance`) Avtomatik Kiritilishi (`wallet`, `dayclose`, `DayCloseWizard.tsx`):**
+    - `wallet/services.py`: `live_wallet_summary()` ajratilib `wallet/views.py` dagi takroriy yordamchi funksiyalar olib tashlandi va `dayclose/views.py` (`my-today`) ga `wallet_live_balance` maydoni qo‘shildi (`DayClosePreviewSerializer` va `types/dayclose.ts` yangilandi).
+    - `DayCloseWizard.tsx`: `my-today` `refetchOnMount: 'always'` bilan yangilanadi; `Topshirilayotgan naqd` avtomatik `wallet_live_balance` («Qo‘limdagi pul») bilan to‘ldiriladi (manfiy bo‘lsa `0`), 2-bosqich kartochkasida `Qo'limdagi pul (jami)` ko‘rsatildi va tezkor tugma `"Qo'limdagi pulni qo'yish"` ga yangilandi; `artifacts/meyfu-app/` bilan 1:1 sinxronlandi.
+    - **Verifikatsiya:** `test_dayclose.py` + `test_wallet.py` (`23 passed in 9.31s`), to‘liq `pytest -q` (`100%` exit 0, `724` test), `ruff check --ignore E501` (`0` xato), `makemigrations --check --dry-run` (`No changes detected`), Docker builder (`tsc -b && vite build` `OK` 132 entries, `eslint . --max-warnings 0` `0` xato, `vitest run`: **69 fayl / 300 test**), `sync-frontend.sh --check` (`OK`).
+
 ---
 
 ## 2. Joriy Texnik Holat (Current Environment & State)
 
-- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`723` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
-- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `299` test)
-- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `299` test)
+- **Backend:** Python 3.14 · Django 5.2 · DRF · Channels/Daphne (`backend/`) — lokal port: `8001` (`724` test), production VPS: `http://51.161.176.221` (`/opt/meyfu`, Docker Compose + Caddy)
+- **Frontend (GitHub source):** React 18 · TypeScript · Vite · Dexie PWA (`frontend/`) — lokal port: `5173` (`69` test fayli / `300` test)
+- **Deployable Web Artifact (Replit):** `artifacts/meyfu-app/` — `bash scripts/sync-frontend.sh --check` orqali `frontend/{src,public}` bilan 1:1 paritet (`69` test fayli / `300` test)
 - **Deploy hujjati:** `replica/deploy.md`
 - **Ishga tushirish:** `./start.sh` (Backend `:8001`, Frontend `:5173`) yoki pnpm workspace skriptlari
 - **Bilimlar grafi:** `graphify-out/` (kod o'zgarganda `graphify update .` bilan yangilanadi)
